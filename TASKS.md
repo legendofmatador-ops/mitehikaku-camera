@@ -8,8 +8,8 @@
 - [x] 型の契約 `src/types/app.ts`
 - [x] SPEC / DESIGN_IOS27 / AGENTS / CLAUDE / TASKS
 - [x] ハーネス検査 `scripts/check-harness.mjs`
-- [ ] `main` にコミット（ユーザーの確認後）
-- [ ] worktree を3つ作る（AGENTS.md）
+- [x] `main` にコミット
+- [x] worktree を3つ作る（AGENTS.md）
 
 ## Phase 1：並列実装
 
