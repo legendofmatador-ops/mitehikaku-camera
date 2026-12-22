@@ -65,7 +65,7 @@ stateDiagram-v2
 
 ### 3.4 中断からの復帰
 
-Before と After の撮影は時間が空くため、直近の1セッションを IndexedDB に保存し、次の起動で復元する（要件への追加）。設定は `localStorage`。
+Before と After の撮影は時間が空くため、直近の1セッションを IndexedDB に保存し、次の起動で復元する（要件への追加）。設定（`settings` と `exportOptions`）は `localStorage`。読み書きは `main.ts` が行う。起動時は読み込みが終わってから自動保存を始める（逆にすると保存が消える）。
 
 - ホーム画面版と Safari のタブは保存領域が別。ホーム画面版で使う
 - 端末の空き容量や iOS の都合で消える可能性はある。長期保管は写真アプリで行う
@@ -74,6 +74,8 @@ Before と After の撮影は時間が空くため、直近の1セッション�
 ## 4. iOS Safari のガードレール（必須）
 
 ### 4.1 カメラ
+
+担当：ストリームの取得・停止と `video` の生成は `core/camera.ts`。開閉のタイミング、`ended`・`resize`・`play()` 拒否への対応は `ui`。
 
 - `video` は `autoplay` `muted` `playsInline` を属性とプロパティの両方で設定してから `srcObject` を入れる
 - **ストリームを開くたびに新しい `video` 要素を作る。先に全トラックを `stop()` する**
@@ -208,6 +210,8 @@ compositeLayout(panel, showDivider)
 | `src/core/compose.ts` | `composeService: ComposeService` | Claude Code |
 | `src/core/save.ts` | `saveService: SaveService` | Claude Code |
 | `src/core/storage.ts` | `sessionRepository: SessionRepository` | Claude Code |
+| `src/core/preferences.ts` | `loadPreferences()`, `savePreferences(state)`, `parsePreferences(text)` | Claude Code |
+| `src/core/image.ts` | 画像の読み込みと JPEG 書き出し（core 内部用） | Claude Code |
 | `src/main.ts` | 上記と UI の結線 | Claude Code |
 | `src/ui/index.ts` | `mountUi: MountUi` | Antigravity |
 | `src/mock/index.ts` | `MockModule` の2関数 | Codex |

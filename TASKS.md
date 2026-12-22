@@ -15,48 +15,48 @@
 
 ### A. Claude Code（`src/core`, `public`）
 
-- [ ] A1 `geometry.ts`（SPEC 5章）
-- [ ] A2 `store.ts`（SPEC 2章の遷移表）
-- [ ] A3 `camera.ts`（SPEC 4.1）
-- [ ] A4 `photos.ts`（SPEC 4.2、`fromVideo`）
-- [ ] A5 `compose.ts`（SPEC 3.3、5.4、5.5）
-- [ ] A6 `save.ts`（SPEC 4.3）
-- [ ] A7 `storage.ts`（SPEC 3.4）
-- [ ] A8 `manifest.webmanifest` とアイコン 180 / 192 / 512
-- [ ] `npm run verify:claude`
+- [x] A1 `geometry.ts`（SPEC 5章）
+- [x] A2 `store.ts`（SPEC 2章の遷移表）
+- [x] A3 `camera.ts`（SPEC 4.1）
+- [x] A4 `photos.ts`（SPEC 4.2、`fromVideo`）
+- [x] A5 `compose.ts`（SPEC 3.3、5.4、5.5）
+- [x] A6 `save.ts`（SPEC 4.3）
+- [x] A7 `storage.ts`（SPEC 3.4）
+- [x] A8 `manifest.webmanifest` とアイコン 180 / 192 / 512
+- [x] `npm run verify:claude`
 
 ### B. Antigravity（`src/ui`, `src/styles`, `index.html`）
 
-- [ ] B1 `tokens.css` と `.glass`（DESIGN 2・3章）
-- [ ] B2 全画面ビューファインダー、3:4 撮影枠、セーフエリア（DESIGN 4章）
-- [ ] B3 4画面の UI と `mountUi`
-- [ ] B4 ガイド SVG（6択、グリッドは 3・6・9・12 分割を切替）、透過スライダー、透過 ON/OFF、カメラ切替
-- [ ] B5 比較画面（完成画像の事前生成、切替、保存）
-- [ ] B6 アクセシビリティと「透明度を下げる」（DESIGN 5・6章）
-- [ ] B7 `index.html`（SPEC 8章、CSP）
-- [ ] B8 `src/ui/dev/` の開発ページ
-- [ ] B9 起動画面（名称とサブキャッチ、SPEC 8章）
-- [ ] `npm run verify:antigravity`
+- [x] B1 `tokens.css` と `.glass`（DESIGN 2・3章）
+- [x] B2 全画面ビューファインダー、3:4 撮影枠、セーフエリア（DESIGN 4章）
+- [x] B3 4画面の UI と `mountUi`
+- [x] B4 ガイド SVG（6択、グリッドは 3・6・9・12 分割を切替）、透過スライダー、透過 ON/OFF、カメラ切替
+- [x] B5 比較画面（完成画像の事前生成、切替、保存）
+- [x] B6 アクセシビリティと「透明度を下げる」（DESIGN 5・6章）
+- [x] B7 `index.html`（SPEC 8章、CSP）
+- [x] B8 `src/ui/dev/` の開発ページ
+- [x] B9 起動画面（名称とサブキャッチ、SPEC 8章）
+- [x] `npm run verify:antigravity`
 
 ### C. Codex（`src/mock`, `tests`, `.github/workflows`）
 
-- [ ] C1 モックカメラとサンプル Before（SPEC 7章）
-- [ ] C2 `src/mock/dev/` の確認ページ
-- [ ] C3 ポーズ計算の単体テスト
-- [ ] C4 `tests/fixtures/` に SPEC 5.3 の値と遷移表
-- [ ] C5 CI ワークフロー（push / PR で `npm ci && npm run check && npm test`）
-- [ ] C6 Pages デプロイのワークフロー（**`workflow_dispatch` の手動実行のみ**）
-- [ ] `npm run verify:codex`
+- [x] C1 モックカメラとサンプル Before（SPEC 7章）
+- [x] C2 `src/mock/dev/` の確認ページ
+- [x] C3 ポーズ計算の単体テスト
+- [x] C4 `tests/fixtures/` に SPEC 5.3 の値と遷移表
+- [x] C5 CI ワークフロー（push / PR で `npm ci && npm run check && npm test`）
+- [x] C6 Pages デプロイのワークフロー（**`workflow_dispatch` の手動実行のみ**）
+- [x] `npm run verify:codex`
 
 ## Phase 2：結合と実機テスト
 
 ### 結合
 
-- [ ] D1 マージ：claude → codex → antigravity（Claude Code）
-- [ ] D2 `main.ts` の結線、`?mock=1` の分岐、復元と保存
+- [x] D1 マージ：claude → codex → antigravity（Claude Code）
+- [x] D2 `main.ts` の結線、`?mock=1` の分岐、復元と保存
 - [ ] D3 core のテストを 5.3 の値と遷移表につなぐ（Codex）
 - [ ] D4 core のコードレビュー（Codex。指摘のみで、直すのは Claude Code）
-- [ ] D5 PC で `?mock=1` の通し確認、`?mock=1&mockError=denied`
+- [x] D5 PC で `?mock=1` の通し確認、`?mock=1&mockError=denied`
 - [ ] D6（任意）オフライン起動用の Service Worker
 
 ### 公開（ユーザーの確認が必要）
