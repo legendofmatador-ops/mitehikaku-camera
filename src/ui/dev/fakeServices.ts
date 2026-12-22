@@ -28,6 +28,8 @@ export interface DevFakeOptions {
   cameraError: 'denied' | 'not-found' | 'busy' | 'insecure' | null;
   /** 起動時の画面を差し替える場合 */
   initialScreen: Session['screen'] | null;
+  /** デバッグ用：camera.open 呼び出しの観測フック */
+  onCameraOpen?: (facing: Facing) => void;
 }
 
 const ASPECT: AspectRatio = { w: 3, h: 4 };
@@ -427,6 +429,7 @@ function createFakeCameraController(options: DevFakeOptions): CameraController {
 
   return {
     async open(facing: Facing): Promise<CameraResult> {
+      options.onCameraOpen?.(facing);
       close();
       const myGen = ++gen;
 

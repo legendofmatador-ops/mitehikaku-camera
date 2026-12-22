@@ -95,9 +95,20 @@ export const mountUi: MountUi = (root, services) => {
   let activeSession: CameraSession | null = null;
   let activeFacing: Facing | null = null;
   let openingFacing: Facing | null = null;
+  let failedFacing: Facing | null = null;
   let cameraRequestSeq = 0;
   let isCapturing = false;
   let videoCleanup: (() => void) | null = null;
+
+  // Incremental DOM sync caches (不要な DOM 再描画を避ける)
+  let lastReduceTransparency: boolean | null = null;
+  let lastMirrored: boolean | null = null;
+  let lastOverlayVisible: boolean | null = null;
+  let lastOnionOpacity: string | null = null;
+  let lastBeforePlacementKey = '';
+  let lastReviewFlipX: boolean | null = null;
+  let lastExportOptionsKey = '';
+  let lastCameraSyncFacing: Facing | null = null;
 
   // Photo object URL state (Before preview / onion skin)
   let beforeUrlBlob: Blob | null = null;
@@ -548,8 +559,15 @@ export const mountUi: MountUi = (root, services) => {
       Math.min(100, Math.round(Number(opacitySlider.value))),
     );
     const nextOpacity = percent / 100;
-    onionLayer.style.opacity = String(nextOpacity);
-    opacityValue.textContent = `${percent}%`;
+    const opacityStr = String(nextOpacity);
+    if (lastOnionOpacity !== opacityStr) {
+      onionLayer.style.opacity = opacityStr;
+      lastOnionOpacity = opacityStr;
+    }
+    const labelText = `${percent}%`;
+    if (opacityValue.textContent !== labelText) {
+      opacityValue.textContent = labelText;
+    }
     const cur = services.store.getState().settings;
     if (cur.overlayOpacity !== nextOpacity || !cur.overlayVisible) {
       services.store.dispatch({
@@ -924,6 +942,22 @@ export const mountUi: MountUi = (root, services) => {
       return;
     }
 
+    const placementKey = [
+      before.id,
+      before.width,
+      before.height,
+      before.framing.scale,
+      before.framing.offsetX,
+      before.framing.offsetY,
+      before.framing.flipX ? '1' : '0',
+      currentFrame.width,
+      currentFrame.height,
+    ].join('|');
+    if (placementKey === lastBeforePlacementKey) {
+      return;
+    }
+    lastBeforePlacementKey = placementKey;
+
     const source: Size = { width: before.width, height: before.height };
     const crop = services.geometry.coverCrop(
       source,
@@ -1061,6 +1095,7 @@ export const mountUi: MountUi = (root, services) => {
     cameraRequestSeq += 1;
     openingFacing = null;
     activeFacing = null;
+    failedFacing = null;
     activeSession = null;
     detachVideoListeners();
     videoLayer.replaceChildren();
@@ -1091,6 +1126,7 @@ export const mountUi: MountUi = (root, services) => {
       if (activeSession || openingFacing !== null) {
         closeCamera();
       } else {
+        failedFacing = null;
         hideCameraOverlay();
       }
       return;
@@ -1100,13 +1136,15 @@ export const mountUi: MountUi = (root, services) => {
     if (
       !forceReopen &&
       ((activeSession && activeFacing === desiredFacing) ||
-        openingFacing === desiredFacing)
+        openingFacing === desiredFacing ||
+        failedFacing === desiredFacing)
     ) {
       return;
     }
 
     const seq = ++cameraRequestSeq;
     openingFacing = desiredFacing;
+    failedFacing = null;
     activeSession = null;
     activeFacing = null;
     detachVideoListeners();
@@ -1124,6 +1162,14 @@ export const mountUi: MountUi = (root, services) => {
       if (result.error === 'superseded') {
         return;
       }
+      const latestOnErr = services.store.getState();
+      if (
+        !isCaptureScreen(latestOnErr.session.screen) ||
+        document.visibilityState !== 'visible'
+      ) {
+        return;
+      }
+      failedFacing = desiredFacing;
       showCameraError(result.error);
       updateShutterState();
       return;
@@ -1376,45 +1422,49 @@ export const mountUi: MountUi = (root, services) => {
     }
 
     // 1. Reduce transparency (DESIGN_IOS27 6章)
-    document.documentElement.dataset.reduceTransparency = String(
-      settings.reduceTransparency,
-    );
-    for (const btn of reduceButtons) {
-      btn.setAttribute('aria-pressed', String(settings.reduceTransparency));
+    if (settings.reduceTransparency !== lastReduceTransparency) {
+      lastReduceTransparency = settings.reduceTransparency;
+      document.documentElement.dataset.reduceTransparency = String(
+        settings.reduceTransparency,
+      );
+      for (const btn of reduceButtons) {
+        btn.setAttribute('aria-pressed', String(settings.reduceTransparency));
+      }
     }
 
-    // 2. Active screen visibility
-    const inCompare = screen === 'compare';
-    viewfinder.hidden = inCompare;
-    compareStage.hidden = !inCompare;
+    // 2. Active screen visibility（画面切替時のみ更新）
+    if (screenChanged) {
+      const inCompare = screen === 'compare';
+      viewfinder.hidden = inCompare;
+      compareStage.hidden = !inCompare;
 
-    // Top bar slots
-    topBeforeCaptureLeft.hidden = screen !== 'before-capture';
-    topBeforeCaptureRight.hidden = screen !== 'before-capture';
-    topReviewLeft.hidden = screen !== 'before-review';
-    topReviewRight.hidden = screen !== 'before-review';
-    topAfterLeft.hidden = screen !== 'after-capture';
-    topAfterRight.hidden = screen !== 'after-capture';
-    topCompareLeft.hidden = screen !== 'compare';
-    topCompareRight.hidden = screen !== 'compare';
+      // Top bar slots
+      topBeforeCaptureLeft.hidden = screen !== 'before-capture';
+      topBeforeCaptureRight.hidden = screen !== 'before-capture';
+      topReviewLeft.hidden = screen !== 'before-review';
+      topReviewRight.hidden = screen !== 'before-review';
+      topAfterLeft.hidden = screen !== 'after-capture';
+      topAfterRight.hidden = screen !== 'after-capture';
+      topCompareLeft.hidden = screen !== 'compare';
+      topCompareRight.hidden = screen !== 'compare';
 
-    // Bottom dock slots
-    dockBeforeCapture.hidden = screen !== 'before-capture';
-    dockBeforeReview.hidden = screen !== 'before-review';
-    dockAfterSlider.hidden = screen !== 'after-capture';
-    dockAfterRow.hidden = screen !== 'after-capture';
-    dockCompare.hidden = screen !== 'compare';
+      // Bottom dock slots
+      dockBeforeCapture.hidden = screen !== 'before-capture';
+      dockBeforeReview.hidden = screen !== 'before-review';
+      dockAfterSlider.hidden = screen !== 'after-capture';
+      dockAfterRow.hidden = screen !== 'after-capture';
+      dockCompare.hidden = screen !== 'compare';
 
-    // 3. Guide SVG & labels
-    const showGuide = isCaptureScreen(screen);
-    guideLayer.hidden = !showGuide;
-    const guideText = guideShortLabel(settings.guide, settings.gridDivisions);
-    beforeGuideBtn.labelEl.textContent = guideText;
-    afterGuideBtn.labelEl.textContent = guideText;
+      guideLayer.hidden = !isCaptureScreen(screen);
+    }
 
+    // 3. Guide SVG & labels（変化時のみ更新）
     const guideKey = `${settings.guide}:${settings.gridDivisions}`;
     if (guideKey !== lastGuideKey) {
       lastGuideKey = guideKey;
+      const guideText = guideShortLabel(settings.guide, settings.gridDivisions);
+      beforeGuideBtn.labelEl.textContent = guideText;
+      afterGuideBtn.labelEl.textContent = guideText;
       renderGuideSvg(guideSvg, settings.guide, settings.gridDivisions);
     }
 
@@ -1425,15 +1475,21 @@ export const mountUi: MountUi = (root, services) => {
     // 4. Mirror layer (SPEC 5.4: 内カメラ中のみ反転。確認画面では反転しない)
     const shouldMirrorView =
       isCaptureScreen(screen) && settings.facing === 'user';
-    mirrorLayer.dataset.mirrored = String(shouldMirrorView);
+    if (shouldMirrorView !== lastMirrored) {
+      lastMirrored = shouldMirrorView;
+      mirrorLayer.dataset.mirrored = String(shouldMirrorView);
+    }
 
     // 5. Before photo layer (before-review & after-capture)
     const activeBefore = getActiveBeforePhoto(state);
     syncBeforePhotoUrl(activeBefore);
 
     if (screen === 'before-review') {
-      onionLayer.hidden = false;
-      onionLayer.style.opacity = '1';
+      if (onionLayer.hidden) onionLayer.hidden = false;
+      if (lastOnionOpacity !== '1') {
+        onionLayer.style.opacity = '1';
+        lastOnionOpacity = '1';
+      }
       updateBeforePhotoPlacement();
 
       // Date input
@@ -1441,49 +1497,75 @@ export const mountUi: MountUi = (root, services) => {
       if (dateInput.value !== dateVal) {
         dateInput.value = dateVal;
       }
-      dateClearBtn.hidden = session.before.takenOn === null;
+      const clearHidden = session.before.takenOn === null;
+      if (dateClearBtn.hidden !== clearHidden) {
+        dateClearBtn.hidden = clearHidden;
+      }
 
       // Flip button state (色だけでなく文字でも状態を示す)
       const flipped = session.before.framing.flipX;
-      flipBeforeBtn.setAttribute('aria-pressed', String(flipped));
-      flipBeforeLabel.textContent = flipped ? '反転中' : '左右反転';
+      if (flipped !== lastReviewFlipX) {
+        lastReviewFlipX = flipped;
+        flipBeforeBtn.setAttribute('aria-pressed', String(flipped));
+        flipBeforeLabel.textContent = flipped ? '反転中' : '左右反転';
+      }
     } else if (screen === 'after-capture') {
-      onionLayer.hidden = false;
-      const effectiveOpacity = settings.overlayVisible
-        ? settings.overlayOpacity
-        : 0;
-      onionLayer.style.opacity = String(effectiveOpacity);
+      if (onionLayer.hidden) onionLayer.hidden = false;
+      const effectiveOpacity = String(
+        settings.overlayVisible ? settings.overlayOpacity : 0,
+      );
+      if (lastOnionOpacity !== effectiveOpacity) {
+        onionLayer.style.opacity = effectiveOpacity;
+        lastOnionOpacity = effectiveOpacity;
+      }
       updateBeforePhotoPlacement();
 
-      // Slider & toggle sync
+      // Slider & value sync（変化時のみ更新）
       const pct = Math.round(settings.overlayOpacity * 100);
-      if (opacitySlider.value !== String(pct)) {
-        opacitySlider.value = String(pct);
+      const pctStr = String(pct);
+      if (opacitySlider.value !== pctStr) {
+        opacitySlider.value = pctStr;
       }
-      opacityValue.textContent = `${pct}%`;
+      const pctLabel = `${pct}%`;
+      if (opacityValue.textContent !== pctLabel) {
+        opacityValue.textContent = pctLabel;
+      }
 
-      overlayToggleBtn.setAttribute(
-        'aria-pressed',
-        String(settings.overlayVisible),
-      );
-      overlayToggleIconSlot.replaceChildren(
-        createIcon(settings.overlayVisible ? 'eye' : 'eyeOff'),
-      );
-      overlayToggleLabel.textContent = settings.overlayVisible
-        ? '透過 ON'
-        : '透過 OFF';
-    } else {
+      // 透過 ON/OFF ボタン（overlayVisible 変化時のみアイコン・文言を更新）
+      if (settings.overlayVisible !== lastOverlayVisible) {
+        lastOverlayVisible = settings.overlayVisible;
+        overlayToggleBtn.setAttribute(
+          'aria-pressed',
+          String(settings.overlayVisible),
+        );
+        overlayToggleIconSlot.replaceChildren(
+          createIcon(settings.overlayVisible ? 'eye' : 'eyeOff'),
+        );
+        overlayToggleLabel.textContent = settings.overlayVisible
+          ? '透過 ON'
+          : '透過 OFF';
+      }
+    } else if (!onionLayer.hidden) {
       onionLayer.hidden = true;
     }
 
     // 6. Compare screen options & composite pre-generation
     if (screen === 'compare') {
-      for (const item of EXPORT_TOGGLES) {
-        const entry = exportOptionButtons.get(item.key);
-        if (!entry) continue;
-        const on = exportOptions[item.key];
-        entry.btn.setAttribute('aria-pressed', String(on));
-        entry.stateEl.textContent = on ? 'ON' : 'OFF';
+      const exportKey = [
+        exportOptions.showLabels ? '1' : '0',
+        exportOptions.showDate ? '1' : '0',
+        exportOptions.showDivider ? '1' : '0',
+        exportOptions.mirrorOutput ? '1' : '0',
+      ].join('');
+      if (screenChanged || exportKey !== lastExportOptionsKey) {
+        lastExportOptionsKey = exportKey;
+        for (const item of EXPORT_TOGGLES) {
+          const entry = exportOptionButtons.get(item.key);
+          if (!entry) continue;
+          const on = exportOptions[item.key];
+          entry.btn.setAttribute('aria-pressed', String(on));
+          entry.stateEl.textContent = on ? 'ON' : 'OFF';
+        }
       }
       void rebuildComposite(session.before, session.after, exportOptions);
     } else if (compositeKey !== null || compositeUrl !== null) {
@@ -1495,8 +1577,11 @@ export const mountUi: MountUi = (root, services) => {
       updateFrameLayout();
     }
 
-    // 8. Camera open/close management
-    void ensureCamera(false);
+    // 8. Camera open/close management（画面遷移または向き切替時のみ）
+    if (screenChanged || settings.facing !== lastCameraSyncFacing) {
+      lastCameraSyncFacing = settings.facing;
+      void ensureCamera(false);
+    }
   }
 
   // =========================================================================

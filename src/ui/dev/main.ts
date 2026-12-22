@@ -39,10 +39,20 @@ const initialScreen: Session['screen'] | null =
     ? screenParam
     : null;
 
+const cameraOpenLog: string[] = [];
+(
+  window as unknown as {
+    __devCameraOpenLog?: string[];
+  }
+).__devCameraOpenLog = cameraOpenLog;
+
 const options: DevFakeOptions = {
   background: bgParam,
   cameraError,
   initialScreen,
+  onCameraOpen: (facing) => {
+    cameraOpenLog.push(facing);
+  },
 };
 
 const services = createFakeServices(options);
