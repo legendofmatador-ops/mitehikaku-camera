@@ -27,3 +27,17 @@ test.each([0, 1])('透明度の境界値 %i と有効な設定を保持', overla
   };
   expect(parsePreferences(JSON.stringify(raw))).toEqual(raw);
 });
+
+test.each([0, 3, 6, 9, 12])('gridLines の有効値 %i を保持', gridLines => {
+  const raw = { settings: {}, exportOptions: { gridLines } };
+  expect(parsePreferences(JSON.stringify(raw))).toEqual(raw);
+});
+
+test.each([-3, 1, 4, 6.5, 15, '3', false, null, [6], {}])(
+  '不正な gridLines %j だけを除外', gridLines => {
+    const raw = { exportOptions: { gridLines, showDate: true } };
+    expect(parsePreferences(JSON.stringify(raw))).toEqual({
+      settings: {}, exportOptions: { showDate: true },
+    });
+  },
+);
