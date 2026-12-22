@@ -38,14 +38,14 @@ stateDiagram-v2
 
 表にない組み合わせは状態を変えない（同じオブジェクトを返す）。画面遷移で URL・ハッシュを変えない（[WebKit 215884](https://bugs.webkit.org/show_bug.cgi?id=215884)：カメラ許可が再度出る原因になる）。
 
-初期値：`guide: 'thirds'`、`overlayVisible: true`、`overlayOpacity: 0.5`、`facing: 'environment'`、`reduceTransparency: false`、`showLabels / showDate / showDivider: true`、`mirrorOutput: false`
+初期値：`guide: 'grid'`、`gridDivisions: 3`、`overlayVisible: true`、`overlayOpacity: 0.5`、`facing: 'environment'`、`reduceTransparency: false`、`showLabels / showDate / showDivider: true`、`mirrorOutput: false`
 
 ## 3. 機能仕様
 
 ### 3.1 Before 準備
 
 - カメラ撮影、または `<input type="file" accept="image/*">` で写真ライブラリから読み込む（`capture` 属性は付けない）
-- ガイドは `none / thirds（3×3） / cross（中心十字） / face（顔） / portrait（頭と肩） / fullbody（全身）` を切替。形は DESIGN_IOS27.md 7章。ガイドは画像に焼き込まない
+- ガイドは `none / grid（3×3・6×6・9×9・12×12） / cross（中心十字） / face（顔） / portrait（頭と肩） / fullbody（全身）` を切替。形は DESIGN_IOS27.md 7章。ガイドは画像に焼き込まない
 - 確認画面で、撮り直し・左右反転（`framing.flipX`）・撮影日の入力・決定ができる
   - 左右反転は、標準カメラで鏡像保存した自撮りを正像に直すためのもの
 - 撮影日：アプリで撮った写真は端末のローカル日付。読み込んだ写真は `null`（画面で手入力）。`toISOString()` は UTC になり日本時間とずれるので使わない
@@ -251,7 +251,9 @@ compositeLayout(panel, showDivider)
 // SPEC.md の「9. インターフェース定義」と一字一句同じにする（scripts/check-harness.mjs が検査）。
 
 export type Facing = 'user' | 'environment';
-export type GuideMode = 'none' | 'thirds' | 'cross' | 'face' | 'portrait' | 'fullbody';
+export type GuideMode = 'none' | 'grid' | 'cross' | 'face' | 'portrait' | 'fullbody';
+/** グリッドの分割数（n×n） */
+export type GridDivisions = 3 | 6 | 9 | 12;
 export type PhotoOrigin = 'camera' | 'library' | 'sample';
 
 export interface Size {
@@ -296,6 +298,8 @@ export interface Photo {
 
 export interface ViewSettings {
   guide: GuideMode;
+  /** guide が 'grid' のときに使う。他のガイドに切り替えても保持する */
+  gridDivisions: GridDivisions;
   overlayVisible: boolean;
   /** 0..1 */
   overlayOpacity: number;

@@ -2,7 +2,9 @@
 // SPEC.md の「9. インターフェース定義」と一字一句同じにする（scripts/check-harness.mjs が検査）。
 
 export type Facing = 'user' | 'environment';
-export type GuideMode = 'none' | 'thirds' | 'cross' | 'face' | 'portrait' | 'fullbody';
+export type GuideMode = 'none' | 'grid' | 'cross' | 'face' | 'portrait' | 'fullbody';
+/** グリッドの分割数（n×n） */
+export type GridDivisions = 3 | 6 | 9 | 12;
 export type PhotoOrigin = 'camera' | 'library' | 'sample';
 
 export interface Size {
@@ -47,6 +49,8 @@ export interface Photo {
 
 export interface ViewSettings {
   guide: GuideMode;
+  /** guide が 'grid' のときに使う。他のガイドに切り替えても保持する */
+  gridDivisions: GridDivisions;
   overlayVisible: boolean;
   /** 0..1 */
   overlayOpacity: number;
