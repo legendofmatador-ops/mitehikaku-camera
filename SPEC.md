@@ -38,14 +38,14 @@ stateDiagram-v2
 
 表にない組み合わせは状態を変えない（同じオブジェクトを返す）。画面遷移で URL・ハッシュを変えない（[WebKit 215884](https://bugs.webkit.org/show_bug.cgi?id=215884)：カメラ許可が再度出る原因になる）。
 
-初期値：`guide: 'grid'`、`gridDivisions: 3`、`overlayVisible: true`、`overlayOpacity: 0.5`、`facing: 'environment'`、`reduceTransparency: false`、`showLabels / showDate / showDivider: true`、`mirrorOutput: false`
+初期値：`guide: 'grid'`、`gridDivisions: 3`、`overlayVisible: true`、`overlayOpacity: 0.5`、`facing: 'environment'`、`reduceTransparency: false`、`showLabels / showDate / showDivider: true`、`gridLines: 6`、`mirrorOutput: false`
 
 ## 3. 機能仕様
 
 ### 3.1 Before 準備
 
 - カメラ撮影、または `<input type="file" accept="image/*">` で写真ライブラリから読み込む（`capture` 属性は付けない）
-- ガイドは `none / grid（3×3・6×6・9×9・12×12） / cross（中心十字） / face（顔） / portrait（頭と肩） / fullbody（全身）` を切替。形は DESIGN_IOS27.md 7章。ガイドは画像に焼き込まない
+- ガイドは `none / grid（正方形のマス。3×4・6×8・9×12・12×16） / cross（中心十字） / face（顔） / portrait（頭と肩） / fullbody（全身）` を切替。形は DESIGN_IOS27.md 7章。撮影時のガイドは写真そのものには焼き込まない（グリッドは比較画像に描ける。3.3）
 - 確認画面で、撮り直し・左右反転（`framing.flipX`）・撮影日の入力・決定ができる
   - 左右反転は、標準カメラで鏡像保存した自撮りを正像に直すためのもの
 - 撮影日：アプリで撮った写真は端末のローカル日付。読み込んだ写真は `null`（画面で手入力）。`toISOString()` は UTC になり日本時間とずれるので使わない
@@ -59,7 +59,8 @@ stateDiagram-v2
 ### 3.3 比較画像と保存
 
 - Before（左）と After（右）を同じ比率・同じ画素サイズで結合した JPEG（品質 0.92）
-- 切替：ラベル、撮影日、境界線、左右反転して書き出し
+- 切替：ラベル、撮影日、白枠（`showDivider`。外枠と中央の区切り）、グリッド、左右反転して書き出し
+- グリッド（`gridLines`）：比較画面で「OFF → 3×4 → 6×8 → 9×12 → 12×16 → OFF」と切り替える。初期値は 6×8。撮影時のガイド設定とは独立。値 n は横のマス数で、マスは正方形（`panel.width / n`）。両パネルの同じ位置に白線（不透明度 0.6、太さ `max(1, round(panel.width / 390))`、薄い影）を描き、ラベルはその上に描く。`Photo` は変更しないので、後からいつでも外せる
 - ファイル名：`beforeafter_YYYYMMDD-HHmmss.jpg`（ローカル時刻）
 - 画面に表示する完成画像は、保存するファイルそのもの（`<img>` なので長押し保存もできる）
 
@@ -145,13 +146,13 @@ panelSize(before, after, aspect, maxLongEdge)
   k = max(1, min(before.width / aw, after.width / aw, floor(maxLongEdge / max(aw, ah))))
   width = aw * k,  height = ah * k
 
-compositeLayout(panel, showDivider)
-  g = showDivider ? max(2, round(panel.width / 256)) : 0
-  canvas = (2 * panel.width + g) × panel.height
-  before = (0, 0),  after = (panel.width + g, 0),  divider = (panel.width, 0, g, panel.height) または null
+compositeLayout(panel, showDivider)      // showDivider = 白枠
+  b = showDivider ? max(2, round(panel.width × 0.028)) : 0
+  canvas = (2 × panel.width + 3b) × (panel.height + 2b)
+  before = (b, b),  after = (panel.width + 2b, b),  divider = (panel.width + b, b, b, panel.height) または null
 ```
 
-合成は `drawImage(img, crop.x, crop.y, crop.width, crop.height, dx, 0, panel.width, panel.height)`。`maxLongEdge` は 2048（1パネル最大 1536×2048、結合後最大 3078×2048）。
+合成は `drawImage(img, crop.x, crop.y, crop.width, crop.height, dx, 0, panel.width, panel.height)`。`maxLongEdge` は 2048（1パネル最大 1536×2048、結合後最大 3201×2134）。
 
 `fromVideo` は `coverCrop` の範囲だけを `3k × 4k`（k は最大 512）の canvas に描いて `Photo` にする。`framing` は初期値なので、後段の `coverCrop` は全体を返す。
 
@@ -175,11 +176,11 @@ compositeLayout(panel, showDivider)
 
 `panelSize` と `compositeLayout`
 
-| before / after の crop | panel | 境界線あり | なし |
+| before / after の crop | panel | 白枠あり | なし |
 |---|---|---|---|
-| 1080×1440 / 1440×1920 | 1080×1440 | 2164×1440（g=4） | 2160×1440 |
-| 2268×3024 / 2268×3024 | 1536×2048 | 3078×2048（g=6） | 3072×2048 |
-| 750×1000 / 1440×1920 | 750×1000 | 1503×1000（g=3） | 1500×1000 |
+| 1080×1440 / 1440×1920 | 1080×1440 | 2250×1500（b=30） | 2160×1440 |
+| 2268×3024 / 2268×3024 | 1536×2048 | 3201×2134（b=43） | 3072×2048 |
+| 750×1000 / 1440×1920 | 750×1000 | 1563×1042（b=21） | 1500×1000 |
 
 ### 5.4 内カメラの左右反転
 
@@ -196,7 +197,7 @@ compositeLayout(panel, showDivider)
 
 ### 5.5 ラベル
 
-各パネルの左下。余白 `round(panel.width × 0.03)`、文字 `round(panel.width × 0.045)`px の `-apple-system, sans-serif` 太字、白。背景は `rgb(0 0 0 / 0.6)` の角丸。内容は `Before` / `After` と日付 `YYYY.MM.DD`。ラベル OFF で日付 ON なら日付だけ。日付が `null` なら省く。
+各パネルの上の中央。帯の幅 `round(panel.width × 0.76)`、高さ `round(panel.width × 0.23)`、上の余白 `round(panel.width × 0.03)`、色 `rgb(0 0 0 / 0.4)` の四角。文字は白の `-apple-system, sans-serif`（太さ500）で中央揃え。`Before` / `After` は `round(panel.width × 0.09)`px、撮影日 `YYYY.MM.DD` はその下に `round(panel.width × 0.045)`px。片方だけなら帯の中央に置く。両方ないときは帯も描かない。撮影日が `null` なら省く。
 
 ## 6. モジュール構成
 
@@ -256,7 +257,7 @@ compositeLayout(panel, showDivider)
 
 export type Facing = 'user' | 'environment';
 export type GuideMode = 'none' | 'grid' | 'cross' | 'face' | 'portrait' | 'fullbody';
-/** グリッドの分割数（n×n） */
+/** グリッドの横のマス数。マスは正方形で、3:4 の枠では縦が 4n/3 になる */
 export type GridDivisions = 3 | 6 | 9 | 12;
 export type PhotoOrigin = 'camera' | 'library' | 'sample';
 
@@ -314,7 +315,10 @@ export interface ViewSettings {
 export interface ExportOptions {
   showLabels: boolean;
   showDate: boolean;
+  /** 白い外枠と中央の区切り */
   showDivider: boolean;
+  /** 書き出し画像に描くグリッドの横のマス数。0 = 描かない */
+  gridLines: GridDivisions | 0;
   /** true = Before / After の両方を左右反転して書き出す */
   mirrorOutput: boolean;
 }

@@ -44,13 +44,14 @@ export const geometry: GeometryApi = {
   },
 
   compositeLayout(panel, showDivider) {
-    const g = showDivider ? Math.max(2, Math.round(panel.width / 256)) : 0;
+    // 白枠の太さ。外周と中央を同じ幅にする
+    const b = showDivider ? Math.max(2, Math.round(panel.width * 0.028)) : 0;
     const { width, height } = panel;
     return {
-      canvas: { width: 2 * width + g, height },
-      before: { x: 0, y: 0, width, height },
-      after: { x: width + g, y: 0, width, height },
-      divider: showDivider ? { x: width, y: 0, width: g, height } : null,
+      canvas: { width: 2 * width + 3 * b, height: height + 2 * b },
+      before: { x: b, y: b, width, height },
+      after: { x: width + 2 * b, y: b, width, height },
+      divider: showDivider ? { x: width + b, y: b, width: b, height } : null,
     };
   },
 };
