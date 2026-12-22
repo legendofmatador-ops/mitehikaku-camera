@@ -101,7 +101,15 @@ async function render(before: Photo, after: Photo, options: ExportOptions): Prom
     );
   const beforeCrop = cropOf(before);
   const afterCrop = cropOf(after);
-  const panel = geometry.panelSize(beforeCrop, afterCrop, ASPECT, MAX_LONG_EDGE);
+  // 出力の大きさは拡大前の範囲で決める。写真を拡大しても比較画像が小さくならない
+  const fullCropOf = (photo: Photo) =>
+    cropOf({ ...photo, framing: { ...photo.framing, scale: 1 } });
+  const panel = geometry.panelSize(
+    fullCropOf(before),
+    fullCropOf(after),
+    ASPECT,
+    MAX_LONG_EDGE,
+  );
   const layout = geometry.compositeLayout(panel, options.showDivider);
   // 反転はパネルごとに flipX XOR mirrorOutput。ラベルは反転しない
   const flipOf = (photo: Photo) => photo.framing.flipX !== options.mirrorOutput;

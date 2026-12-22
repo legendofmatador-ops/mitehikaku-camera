@@ -22,12 +22,14 @@ stateDiagram-v2
   after_capture --> before_capture : before/discarded
   compare --> after_capture : after/discarded
   compare --> before_capture : session/reset
+  compare --> compare : before/framed, after/framed
 ```
 
 | アクション | 受け付ける画面 | 遷移先 |
 |---|---|---|
 | `before/acquired` | before-capture, before-review | before-review |
-| `before/framed`, `before/dated` | before-review | 同じ（写真を更新） |
+| `before/framed`, `before/dated` | before-review, compare | 同じ（写真を更新） |
+| `after/framed`, `after/dated` | compare | 同じ（写真を更新） |
 | `before/confirmed` | before-review | after-capture |
 | `before/discarded` | before-review, after-capture | before-capture |
 | `after/acquired` | after-capture | compare |
@@ -48,12 +50,14 @@ stateDiagram-v2
 - ガイドは `none / grid（正方形のマス。3×4・6×8・9×12・12×16） / cross（中心十字） / face（顔） / portrait（頭と肩） / fullbody（全身）` を切替。形は DESIGN_IOS27.md 7章。撮影時のガイドは写真そのものには焼き込まない（グリッドは比較画像に描ける。3.3）
 - 確認画面で、撮り直し・左右反転（`framing.flipX`）・撮影日の入力・決定ができる
   - 左右反転は、標準カメラで鏡像保存した自撮りを正像に直すためのもの
+- 確認画面の撮影枠は、指で広げる・ドラッグするで拡大と位置合わせができる（3.5）
 - 撮影日：アプリで撮った写真は端末のローカル日付。読み込んだ写真は `null`（画面で手入力）。`toISOString()` は UTC になり日本時間とずれるので使わない
 
 ### 3.2 After 撮影（オニオンスキン）
 
 - ライブ映像の上に Before を重ねる。透過度スライダー 0〜100%（`input` イベントで CSS の `opacity` だけを変え、再描画しない）
 - ワンタップで、透過 ON/OFF と内カメラ／外カメラ切替
+- After もライブラリから読み込める（Before と同じ入力）。読み込んだら compare へ進み、位置合わせの画面（3.5）を開く
 - シャッター直後に compare へ進む。撮り直しは compare から
 
 ### 3.3 比較画像と保存
@@ -71,6 +75,18 @@ Before と After の撮影は時間が空くため、直近の1セッション�
 - ホーム画面版と Safari のタブは保存領域が別。ホーム画面版で使う
 - 端末の空き容量や iOS の都合で消える可能性はある。長期保管は写真アプリで行う
 - モックモードでは保存も復元もしない
+
+### 3.5 拡大縮小と位置合わせ
+
+撮影・読み込みの後で、Before と After を1枚ずつ拡大・移動して構図をそろえる。`Photo.blob` は変えず `framing`（`scale`・`offsetX`・`offsetY`）だけを変えるので、いつでも元に戻せる。結果は重ね表示と比較画像の両方に反映する。
+
+- 拡大率は 1〜`geometry.maxScale`（4）。1（撮影枠いっぱい）より小さくはしない（余白は作らない）
+- 操作：2本指で広げる・つまむ、1本指でドラッグ。指が使えない場合のために拡大率のスライダーと「元に戻す」（`scale 1, offset 0`。`flipX` は保つ）を置く
+- 計算は `geometry.reframe` を使う。`flipped` は、その写真を画面で反転して表示しているかどうか
+- 操作中は画面の下書きだけを動かし、確定したとき（指を離す、または「完了」）に `*/framed` を1回送る。操作の途中で送ると、比較画像の作り直しと端末への保存が何度も走る
+- 使える場所：before-review の撮影枠と、compare の「位置・大きさを調整」画面
+- 調整画面：調整する写真（Before / After を切替）を撮影枠に表示し、もう一方を半透明で重ね、正方形のグリッドを出す。撮影日もここで入力できる。「キャンセル」で変更を捨て、「完了」で反映する
+- 反転表示は比較画像と同じ `framing.flipX XOR mirrorOutput`
 
 ## 4. iOS Safari のガードレール（必須）
 
@@ -145,6 +161,16 @@ placement(source, crop, frame)             // frame 基準の CSS px
 panelSize(before, after, aspect, maxLongEdge)
   k = max(1, min(before.width / aw, after.width / aw, floor(maxLongEdge / max(aw, ah))))
   width = aw * k,  height = ah * k
+  // 比較画像では scale を 1 にした crop を渡す（拡大しても出力が小さくならない）
+
+reframe(source, aspect, framing, frame, {zoom, dx, dy, anchor, flipped})
+  scale = clamp(max(1, framing.scale) * zoom, 1, 4)
+  c0 = 今の crop の大きさ、c1 = scale を適用した crop の大きさ、anchor の省略時は枠の中央
+  at(p) = flipped ? frame.width - p : p          // x だけ。y は反転しない
+  point = (source.width - c0.width) * (offsetX + 1) / 2 + at(anchor.x) * c0.width / frame.width
+  x1 = point - at(anchor.x + dx) * c1.width / frame.width
+  offsetX = source.width > c1.width ? clamp(x1 / (source.width - c1.width) * 2 - 1, -1, 1) : 0
+  // offsetY も同じ式（高さと anchor.y、dy を使う）
 
 compositeLayout(panel, showDivider)      // showDivider = 白枠
   b = showDivider ? max(2, round(panel.width × 0.028)) : 0
@@ -171,6 +197,19 @@ compositeLayout(panel, showDivider)      // showDivider = 白枠
 | 1920×1440 | 1, 1, 0 | 840, 0, 1080, 1440 |
 
 `frameSize`（dpr 3）：390×844 → 390×520、393×700 → 393×524、400×500 → 375×500
+
+`reframe`（3:4、frame 360×480、flipX false。結果は scale, offsetX, offsetY）
+
+| source | 元の framing（scale, offsetX, offsetY） | 操作 | 結果 |
+|---|---|---|---|
+| 1440×1920 | 1, 0, 0 | zoom 2 | 2, 0, 0 |
+| 1440×1920 | 1, 0, 0 | zoom 2、anchor (0, 0) | 2, -1, -1 |
+| 1440×1920 | 2, 0, 0 | dx 90 | 2, -0.5, 0 |
+| 1440×1920 | 2, 0, 0 | dx 90、flipped | 2, 0.5, 0 |
+| 1440×1920 | 1, 0, 0 | dx 90、dy 90 | 1, 0, 0 |
+| 1440×1920 | 1, 0, 0 | zoom 10 | 4, 0, 0 |
+| 1440×1920 | 2, 0, 0 | zoom 0.1 | 1, 0, 0 |
+| 1920×1440 | 1, 0, 0 | dx 70 | 1, -0.5, 0 |
 
 `placement`：source 1080×1920、crop (0, 240, 1080, 1440)、frame 390×520 → x 0、y -86.667、390×693.333（小数は許容差 0.001）
 
@@ -288,6 +327,19 @@ export interface Framing {
   flipX: boolean;
 }
 
+/** 指やスライダーの操作1回分。値は画面の撮影枠を基準にする */
+export interface FramingChange {
+  /** 今の拡大率に掛ける値。1 = 変えない */
+  zoom: number;
+  /** 写真を動かす量（CSS px、画面で見た向き） */
+  dx: number;
+  dy: number;
+  /** 拡大の中心（枠の左上からの CSS px）。省略時は枠の中央 */
+  anchor?: { x: number; y: number };
+  /** その写真を画面で左右反転して表示している */
+  flipped: boolean;
+}
+
 export interface Photo {
   id: string;
   /** 正像（鏡像にしていない）の JPEG。EXIF の向きは適用済み */
@@ -342,6 +394,8 @@ export type AppAction =
   | { type: 'before/confirmed' }
   | { type: 'before/discarded' }
   | { type: 'after/acquired'; photo: Photo }
+  | { type: 'after/framed'; framing: Framing }
+  | { type: 'after/dated'; takenOn: string | null }
   | { type: 'after/discarded' }
   | { type: 'session/reset' }
   | { type: 'session/restored'; session: Session }
@@ -398,6 +452,16 @@ export interface GeometryApi {
   placement(source: Size, crop: Rect, frame: Size): Rect;
   panelSize(before: Rect, after: Rect, aspect: AspectRatio, maxLongEdge: number): Size;
   compositeLayout(panel: Size, showDivider: boolean): CompositeLayout;
+  /** framing.scale の上限 */
+  readonly maxScale: number;
+  /** 拡大・移動の操作を反映した Framing を返す。flipX は変えない */
+  reframe(
+    source: Size,
+    aspect: AspectRatio,
+    framing: Framing,
+    frame: Size,
+    change: FramingChange,
+  ): Framing;
 }
 
 export interface PhotoService {
@@ -450,6 +514,8 @@ export interface MockModule {
 
 - [ ] `?mock=1` で Before → After → 比較 → 保存まで通る
 - [ ] 5.3 のテスト値がすべて一致する
+- [ ] After をライブラリから読み込んで、比較画像まで作れる
+- [ ] 調整した拡大率と位置が、比較画像と重ね表示に反映され、開き直しても残る
 - [ ] 実機：撮影枠に見えた範囲と、保存画像の範囲が同じ
 - [ ] 実機：内カメラで文字を写すと、プレビューは鏡像、保存画像は正しく読める
 - [ ] 実機：内外カメラを10回切り替えても、映像が縮まない・固まらない

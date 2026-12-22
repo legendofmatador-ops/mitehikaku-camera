@@ -34,6 +34,19 @@ export interface Framing {
   flipX: boolean;
 }
 
+/** 指やスライダーの操作1回分。値は画面の撮影枠を基準にする */
+export interface FramingChange {
+  /** 今の拡大率に掛ける値。1 = 変えない */
+  zoom: number;
+  /** 写真を動かす量（CSS px、画面で見た向き） */
+  dx: number;
+  dy: number;
+  /** 拡大の中心（枠の左上からの CSS px）。省略時は枠の中央 */
+  anchor?: { x: number; y: number };
+  /** その写真を画面で左右反転して表示している */
+  flipped: boolean;
+}
+
 export interface Photo {
   id: string;
   /** 正像（鏡像にしていない）の JPEG。EXIF の向きは適用済み */
@@ -88,6 +101,8 @@ export type AppAction =
   | { type: 'before/confirmed' }
   | { type: 'before/discarded' }
   | { type: 'after/acquired'; photo: Photo }
+  | { type: 'after/framed'; framing: Framing }
+  | { type: 'after/dated'; takenOn: string | null }
   | { type: 'after/discarded' }
   | { type: 'session/reset' }
   | { type: 'session/restored'; session: Session }
@@ -144,6 +159,16 @@ export interface GeometryApi {
   placement(source: Size, crop: Rect, frame: Size): Rect;
   panelSize(before: Rect, after: Rect, aspect: AspectRatio, maxLongEdge: number): Size;
   compositeLayout(panel: Size, showDivider: boolean): CompositeLayout;
+  /** framing.scale の上限 */
+  readonly maxScale: number;
+  /** 拡大・移動の操作を反映した Framing を返す。flipX は変えない */
+  reframe(
+    source: Size,
+    aspect: AspectRatio,
+    framing: Framing,
+    frame: Size,
+    change: FramingChange,
+  ): Framing;
 }
 
 export interface PhotoService {

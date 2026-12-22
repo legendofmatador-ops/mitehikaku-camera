@@ -3,7 +3,65 @@ import type { GeometryApi } from '../types/app';
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
+const MAX_SCALE = 4;
+
 export const geometry: GeometryApi = {
+  maxScale: MAX_SCALE,
+
+  reframe(source, aspect, framing, frame, change) {
+    if (!(frame.width > 0 && frame.height > 0)) return framing;
+    const scale = clamp(Math.max(1, framing.scale) * change.zoom, 1, MAX_SCALE);
+    const before = geometry.coverCrop(source, aspect, framing);
+    const after = geometry.coverCrop(source, aspect, { ...framing, scale });
+    const anchor = change.anchor ?? { x: frame.width / 2, y: frame.height / 2 };
+
+    // 指の下にあった元画像の点が、動かした後も指の下に来るように切り抜きの左上を決める
+    const axis = (
+      sourceLength: number,
+      beforeLength: number,
+      afterLength: number,
+      frameLength: number,
+      offset: number,
+      from: number,
+      delta: number,
+      flipped: boolean,
+    ) => {
+      const range = sourceLength - afterLength;
+      if (range <= 0) return 0;
+      // coverCrop の x, y は整数に切り捨てる。細かい移動が消えないように、ここでは切り捨てない
+      const start = ((sourceLength - beforeLength) * (clamp(offset, -1, 1) + 1)) / 2;
+      const at = (position: number) => (flipped ? frameLength - position : position);
+      const point = start + (at(from) * beforeLength) / frameLength;
+      const next = point - (at(from + delta) * afterLength) / frameLength;
+      return clamp((next / range) * 2 - 1, -1, 1);
+    };
+
+    return {
+      scale,
+      offsetX: axis(
+        source.width,
+        before.width,
+        after.width,
+        frame.width,
+        framing.offsetX,
+        anchor.x,
+        change.dx,
+        change.flipped,
+      ),
+      offsetY: axis(
+        source.height,
+        before.height,
+        after.height,
+        frame.height,
+        framing.offsetY,
+        anchor.y,
+        change.dy,
+        false,
+      ),
+      flipX: framing.flipX,
+    };
+  },
+
   coverCrop(source, aspect, framing) {
     const k0 = Math.floor(Math.min(source.width / aspect.w, source.height / aspect.h));
     const k = Math.max(1, Math.floor(k0 / Math.max(1, framing.scale)));

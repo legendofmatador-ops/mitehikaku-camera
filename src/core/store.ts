@@ -29,12 +29,20 @@ function reduceSession(session: Session, action: SessionAction): Session {
         ? { screen: 'before-review', before: action.photo }
         : session;
     case 'before/framed':
-      return session.screen === 'before-review'
-        ? { screen: 'before-review', before: { ...session.before, framing: action.framing } }
+      return session.screen === 'before-review' || session.screen === 'compare'
+        ? { ...session, before: { ...session.before, framing: action.framing } }
         : session;
     case 'before/dated':
-      return session.screen === 'before-review'
-        ? { screen: 'before-review', before: { ...session.before, takenOn: action.takenOn } }
+      return session.screen === 'before-review' || session.screen === 'compare'
+        ? { ...session, before: { ...session.before, takenOn: action.takenOn } }
+        : session;
+    case 'after/framed':
+      return session.screen === 'compare'
+        ? { ...session, after: { ...session.after, framing: action.framing } }
+        : session;
+    case 'after/dated':
+      return session.screen === 'compare'
+        ? { ...session, after: { ...session.after, takenOn: action.takenOn } }
         : session;
     case 'before/confirmed':
       return session.screen === 'before-review'
