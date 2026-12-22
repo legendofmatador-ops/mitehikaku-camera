@@ -1,48 +1,3 @@
-const SVG_NS = 'http://www.w3.org/2000/svg';
-
-function createSplashBrandMark(): SVGSVGElement {
-  const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('viewBox', '0 0 64 64');
-  svg.setAttribute('width', '46');
-  svg.setAttribute('height', '46');
-  svg.setAttribute('fill', 'none');
-  svg.setAttribute('aria-hidden', 'true');
-
-  // 左右分割の3:4比較フレームを象徴するシンプルなマーク
-  const frame = document.createElementNS(SVG_NS, 'rect');
-  frame.setAttribute('x', '8');
-  frame.setAttribute('y', '10');
-  frame.setAttribute('width', '48');
-  frame.setAttribute('height', '44');
-  frame.setAttribute('rx', '9');
-  frame.setAttribute('stroke', '#ffffff');
-  frame.setAttribute('stroke-width', '3');
-
-  const divider = document.createElementNS(SVG_NS, 'line');
-  divider.setAttribute('x1', '32');
-  divider.setAttribute('y1', '10');
-  divider.setAttribute('x2', '32');
-  divider.setAttribute('y2', '54');
-  divider.setAttribute('stroke', '#ffd60a');
-  divider.setAttribute('stroke-width', '3');
-
-  const leftCircle = document.createElementNS(SVG_NS, 'circle');
-  leftCircle.setAttribute('cx', '20');
-  leftCircle.setAttribute('cy', '32');
-  leftCircle.setAttribute('r', '5.5');
-  leftCircle.setAttribute('stroke', 'rgba(255,255,255,0.75)');
-  leftCircle.setAttribute('stroke-width', '2.5');
-
-  const rightCircle = document.createElementNS(SVG_NS, 'circle');
-  rightCircle.setAttribute('cx', '44');
-  rightCircle.setAttribute('cy', '32');
-  rightCircle.setAttribute('r', '5.5');
-  rightCircle.setAttribute('fill', '#ffd60a');
-
-  svg.append(frame, divider, leftCircle, rightCircle);
-  return svg;
-}
-
 /**
  * SPEC 8章：起動直後にフル名称とサブキャッチを重ねて表示し、約1.5秒かタップで消す。
  * 裏でのカメラ起動は待たせない。
@@ -56,7 +11,15 @@ export function mountSplash(container: HTMLElement): () => void {
 
   const mark = document.createElement('div');
   mark.className = 'splash-mark';
-  mark.appendChild(createSplashBrandMark());
+
+  const icon = document.createElement('img');
+  icon.className = 'splash-icon';
+  icon.src = './icons/icon-192.png';
+  icon.alt = '';
+  icon.width = 88;
+  icon.height = 88;
+  icon.decoding = 'async';
+  mark.appendChild(icon);
 
   const title = document.createElement('h1');
   title.className = 'splash-title';

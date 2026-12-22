@@ -30,31 +30,49 @@ const IDENTITY_FRAMING: Framing = {
   flipX: false,
 };
 
-const CAMERA_ERROR_COPY: Record<
-  CameraErrorKind,
-  { title: string; body: string }
-> = {
-  denied: {
-    title: 'カメラのアクセスが許可されていません',
-    body: '設定でカメラを許可して再試行するか、写真ライブラリから画像を選択してください。',
-  },
-  'not-found': {
-    title: 'カメラが見つかりませんでした',
-    body: 'この端末で利用できるカメラを検出できませんでした。写真ライブラリからも選べます。',
-  },
-  busy: {
-    title: 'カメラが他のアプリで使用中です',
-    body: '他のアプリやタブを閉じてから再試行してください。',
-  },
-  insecure: {
-    title: '安全な接続（HTTPS）が必要です',
-    body: 'カメラ機能は HTTPS または localhost でのみ利用できます。',
-  },
-  unknown: {
-    title: 'カメラを起動できませんでした',
-    body: '一時的なエラーが発生しました。再試行してください。',
-  },
-};
+function getCameraErrorCopy(
+  kind: CameraErrorKind,
+  screen: AppState['session']['screen'],
+): { title: string; body: string } {
+  const canPickLibrary = screen === 'before-capture';
+  switch (kind) {
+    case 'denied':
+      return {
+        title: 'カメラのアクセスが許可されていません',
+        body: canPickLibrary
+          ? '設定でカメラを許可して再試行するか、写真ライブラリからBefore写真を選んでください。'
+          : '設定でカメラを許可してから「再試行」を押してください。',
+      };
+    case 'not-found':
+      return {
+        title: 'カメラが見つかりませんでした',
+        body: canPickLibrary
+          ? 'この端末で利用できるカメラを検出できませんでした。写真ライブラリからBefore写真を選べます。'
+          : 'この端末で利用できるカメラを検出できませんでした。カメラを確認して「再試行」を押してください。',
+      };
+    case 'busy':
+      return {
+        title: 'カメラが他のアプリで使用中です',
+        body: canPickLibrary
+          ? '他のアプリやタブを閉じてから再試行するか、写真ライブラリからBefore写真を選んでください。'
+          : '他のアプリやタブを閉じてから「再試行」を押してください。',
+      };
+    case 'insecure':
+      return {
+        title: '安全な接続（HTTPS）が必要です',
+        body: canPickLibrary
+          ? 'カメラ撮影は HTTPS または localhost で利用できます。写真ライブラリからの読み込みは利用できます。'
+          : 'After撮影は HTTPS または localhost でカメラを使って行います。',
+      };
+    case 'unknown':
+      return {
+        title: 'カメラを起動できませんでした',
+        body: canPickLibrary
+          ? '一時的なエラーが発生しました。再試行するか、写真ライブラリからBefore写真を選んでください。'
+          : '一時的なエラーが発生しました。「再試行」を押してください。',
+      };
+  }
+}
 
 function isCaptureScreen(screen: AppState['session']['screen']): boolean {
   return screen === 'before-capture' || screen === 'after-capture';
@@ -93,9 +111,10 @@ export const mountUi: MountUi = (root, services) => {
 
   // Camera state
   let activeSession: CameraSession | null = null;
-  let activeFacing: Facing | null = null;
+  let activeRequestedFacing: Facing | null = null;
   let openingFacing: Facing | null = null;
   let failedFacing: Facing | null = null;
+  let lastCameraError: CameraErrorKind | null = null;
   let cameraRequestSeq = 0;
   let isCapturing = false;
   let videoCleanup: (() => void) | null = null;
@@ -999,13 +1018,15 @@ export const mountUi: MountUi = (root, services) => {
   // =========================================================================
 
   function hideCameraOverlay(): void {
+    lastCameraError = null;
     cameraOverlayMsg.hidden = true;
     cameraOverlayMsg.replaceChildren();
   }
 
   function showCameraError(kind: CameraErrorKind): void {
-    const copy = CAMERA_ERROR_COPY[kind];
+    lastCameraError = kind;
     const screen = services.store.getState().session.screen;
+    const copy = getCameraErrorCopy(kind, screen);
 
     const card = document.createElement('div');
     card.className = 'glass glass-card camera-message-card';
@@ -1091,16 +1112,31 @@ export const mountUi: MountUi = (root, services) => {
     }
   }
 
+  function syncMirrorLayer(): void {
+    const state = services.store.getState();
+    const screen = state.session.screen;
+    // カメラが開いている間は端末が実際に返した session.facing を正とする（SPEC 5.4）
+    const effectiveFacing = activeSession
+      ? activeSession.facing
+      : state.settings.facing;
+    const shouldMirror = isCaptureScreen(screen) && effectiveFacing === 'user';
+    if (shouldMirror !== lastMirrored) {
+      lastMirrored = shouldMirror;
+      mirrorLayer.dataset.mirrored = String(shouldMirror);
+    }
+  }
+
   function closeCamera(): void {
     cameraRequestSeq += 1;
     openingFacing = null;
-    activeFacing = null;
+    activeRequestedFacing = null;
     failedFacing = null;
     activeSession = null;
     detachVideoListeners();
     videoLayer.replaceChildren();
     hideCameraOverlay();
     services.camera.close();
+    syncMirrorLayer();
     updateShutterState();
   }
 
@@ -1135,7 +1171,7 @@ export const mountUi: MountUi = (root, services) => {
     const desiredFacing = state.settings.facing;
     if (
       !forceReopen &&
-      ((activeSession && activeFacing === desiredFacing) ||
+      ((activeSession && activeRequestedFacing === desiredFacing) ||
         openingFacing === desiredFacing ||
         failedFacing === desiredFacing)
     ) {
@@ -1146,10 +1182,11 @@ export const mountUi: MountUi = (root, services) => {
     openingFacing = desiredFacing;
     failedFacing = null;
     activeSession = null;
-    activeFacing = null;
+    activeRequestedFacing = null;
     detachVideoListeners();
     videoLayer.replaceChildren();
     hideCameraOverlay();
+    syncMirrorLayer();
     updateShutterState();
 
     const result = await services.camera.open(desiredFacing);
@@ -1187,7 +1224,7 @@ export const mountUi: MountUi = (root, services) => {
 
     const { session } = result;
     activeSession = session;
-    activeFacing = session.facing;
+    activeRequestedFacing = desiredFacing;
 
     // SPEC 4.1: 新しい video 要素を DOM に入れてから play() を呼ぶ
     videoLayer.replaceChildren(session.video);
@@ -1229,8 +1266,8 @@ export const mountUi: MountUi = (root, services) => {
       }
     };
 
-    // 内カメラ反転レイヤーを更新
-    mirrorLayer.dataset.mirrored = String(session.facing === 'user');
+    // 内カメラ反転レイヤーを更新（session.facing を正として lastMirrored と同期）
+    syncMirrorLayer();
     updateVideoPlacement();
     updateShutterState();
 
@@ -1472,13 +1509,8 @@ export const mountUi: MountUi = (root, services) => {
       guideSheet.update(settings);
     }
 
-    // 4. Mirror layer (SPEC 5.4: 内カメラ中のみ反転。確認画面では反転しない)
-    const shouldMirrorView =
-      isCaptureScreen(screen) && settings.facing === 'user';
-    if (shouldMirrorView !== lastMirrored) {
-      lastMirrored = shouldMirrorView;
-      mirrorLayer.dataset.mirrored = String(shouldMirrorView);
-    }
+    // 4. Mirror layer (SPEC 5.4: 内カメラ中のみ反転。開いている間は session.facing を正とする)
+    syncMirrorLayer();
 
     // 5. Before photo layer (before-review & after-capture)
     const activeBefore = getActiveBeforePhoto(state);
@@ -1580,6 +1612,10 @@ export const mountUi: MountUi = (root, services) => {
     // 8. Camera open/close management（画面遷移または向き切替時のみ）
     if (screenChanged || settings.facing !== lastCameraSyncFacing) {
       lastCameraSyncFacing = settings.facing;
+      // 撮影画面同士の遷移（before-capture <-> after-capture）でエラー表示中なら画面向け文言を更新
+      if (screenChanged && isCaptureScreen(screen) && lastCameraError !== null) {
+        showCameraError(lastCameraError);
+      }
       void ensureCamera(false);
     }
   }
