@@ -3,7 +3,9 @@
 見て、重ねて、比べる。顔・全身ビフォーアフター比較カメラ
 
 iPhone のホーム画面に追加して使う PWA です。写真は端末の外に送りません。
-現在は開発準備の段階で、アプリ本体は未実装です。
+- アプリ：https://legendofmatador-ops.github.io/mitehikaku-camera/
+- iPhone の Safari で開き、共有ボタン →「ホーム画面に追加」
+- 状態：iPhone 実機での確認はこれからです
 
 ## 開発
 

@@ -61,8 +61,8 @@
 
 ### 公開（ユーザーの確認が必要）
 
-- [ ] E1 GitHub リポジトリ作成。無料プランの GitHub Pages は**公開リポジトリのみ**
-- [ ] E2 Pages に手動デプロイ
+- [x] E1 GitHub リポジトリ作成。無料プランの GitHub Pages は**公開リポジトリのみ**
+- [x] E2 Pages に手動デプロイ
 
 ### 実機（iPhone / iOS 27、Safari とホーム画面版の両方）
 
