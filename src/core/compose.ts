@@ -58,6 +58,26 @@ function drawLabel(context: CanvasRenderingContext2D, panel: Rect, text: string)
   context.fillText(text, x + padX, y + height / 2);
 }
 
+/** 撮影画面のガイドと同じ見え方で、n×n の線を描く */
+function drawGrid(context: CanvasRenderingContext2D, panel: Rect, divisions: number): void {
+  if (!divisions) return;
+  const base = Math.max(1, Math.round(panel.width / 390));
+  context.save();
+  // 白い背景でも線が消えないように影をつける
+  context.shadowColor = 'rgb(0 0 0 / 0.5)';
+  context.shadowBlur = base;
+  for (let i = 1; i < divisions; i += 1) {
+    const isThird = (i * 3) % divisions === 0;
+    const line = isThird ? Math.round(base * 1.5) : base;
+    context.fillStyle = `rgb(255 255 255 / ${isThird ? 0.8 : 0.45})`;
+    const x = panel.x + Math.round((panel.width * i) / divisions - line / 2);
+    const y = panel.y + Math.round((panel.height * i) / divisions - line / 2);
+    context.fillRect(x, panel.y, line, panel.height);
+    context.fillRect(panel.x, y, panel.width, line);
+  }
+  context.restore();
+}
+
 /** beforeafter_YYYYMMDD-HHmmss.jpg（ローカル時刻） */
 function fileName(now: Date): string {
   const two = (value: number) => String(value).padStart(2, '0');
@@ -91,6 +111,8 @@ async function render(before: Photo, after: Photo, options: ExportOptions): Prom
           context.fillStyle = DIVIDER_COLOR;
           context.fillRect(x, y, width, height);
         }
+        drawGrid(context, layout.before, options.gridLines);
+        drawGrid(context, layout.after, options.gridLines);
         drawLabel(context, layout.before, labelText('Before', before.takenOn, options));
         drawLabel(context, layout.after, labelText('After', after.takenOn, options));
       }),

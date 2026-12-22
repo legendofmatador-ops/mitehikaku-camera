@@ -29,6 +29,7 @@ const EXPORT_OPTIONS: Checks<ExportOptions> = {
   showLabels: bool,
   showDate: bool,
   showDivider: bool,
+  gridLines: oneOf(0, 3, 6, 9, 12),
   mirrorOutput: bool,
 };
 

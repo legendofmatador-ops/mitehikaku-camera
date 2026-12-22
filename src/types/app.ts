@@ -62,6 +62,8 @@ export interface ExportOptions {
   showLabels: boolean;
   showDate: boolean;
   showDivider: boolean;
+  /** 書き出し画像に描くグリッドの分割数。0 = 描かない */
+  gridLines: GridDivisions | 0;
   /** true = Before / After の両方を左右反転して書き出す */
   mirrorOutput: boolean;
 }

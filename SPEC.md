@@ -38,14 +38,14 @@ stateDiagram-v2
 
 表にない組み合わせは状態を変えない（同じオブジェクトを返す）。画面遷移で URL・ハッシュを変えない（[WebKit 215884](https://bugs.webkit.org/show_bug.cgi?id=215884)：カメラ許可が再度出る原因になる）。
 
-初期値：`guide: 'grid'`、`gridDivisions: 3`、`overlayVisible: true`、`overlayOpacity: 0.5`、`facing: 'environment'`、`reduceTransparency: false`、`showLabels / showDate / showDivider: true`、`mirrorOutput: false`
+初期値：`guide: 'grid'`、`gridDivisions: 3`、`overlayVisible: true`、`overlayOpacity: 0.5`、`facing: 'environment'`、`reduceTransparency: false`、`showLabels / showDate / showDivider: true`、`gridLines: 0`、`mirrorOutput: false`
 
 ## 3. 機能仕様
 
 ### 3.1 Before 準備
 
 - カメラ撮影、または `<input type="file" accept="image/*">` で写真ライブラリから読み込む（`capture` 属性は付けない）
-- ガイドは `none / grid（3×3・6×6・9×9・12×12） / cross（中心十字） / face（顔） / portrait（頭と肩） / fullbody（全身）` を切替。形は DESIGN_IOS27.md 7章。ガイドは画像に焼き込まない
+- ガイドは `none / grid（3×3・6×6・9×9・12×12） / cross（中心十字） / face（顔） / portrait（頭と肩） / fullbody（全身）` を切替。形は DESIGN_IOS27.md 7章。撮影時のガイドは写真そのものには焼き込まない（グリッドは比較画像に描ける。3.3）
 - 確認画面で、撮り直し・左右反転（`framing.flipX`）・撮影日の入力・決定ができる
   - 左右反転は、標準カメラで鏡像保存した自撮りを正像に直すためのもの
 - 撮影日：アプリで撮った写真は端末のローカル日付。読み込んだ写真は `null`（画面で手入力）。`toISOString()` は UTC になり日本時間とずれるので使わない
@@ -59,7 +59,8 @@ stateDiagram-v2
 ### 3.3 比較画像と保存
 
 - Before（左）と After（右）を同じ比率・同じ画素サイズで結合した JPEG（品質 0.92）
-- 切替：ラベル、撮影日、境界線、左右反転して書き出し
+- 切替：ラベル、撮影日、境界線、グリッド、左右反転して書き出し
+- グリッド（`gridLines`）：比較画面で「OFF → 3×3 → 6×6 → 9×9 → 12×12 → OFF」と切り替える。撮影時のガイド設定とは独立。両パネルの同じ位置（`i/n`）に白線を描き、ラベルはその上に描く。線の太さは `max(1, round(panel.width / 390))`、不透明度 0.45。3等分の位置は太さ 1.5倍（四捨五入）、不透明度 0.8。`Photo` は変更しないので、後からいつでも外せる
 - ファイル名：`beforeafter_YYYYMMDD-HHmmss.jpg`（ローカル時刻）
 - 画面に表示する完成画像は、保存するファイルそのもの（`<img>` なので長押し保存もできる）
 
@@ -315,6 +316,8 @@ export interface ExportOptions {
   showLabels: boolean;
   showDate: boolean;
   showDivider: boolean;
+  /** 書き出し画像に描くグリッドの分割数。0 = 描かない */
+  gridLines: GridDivisions | 0;
   /** true = Before / After の両方を左右反転して書き出す */
   mirrorOutput: boolean;
 }
