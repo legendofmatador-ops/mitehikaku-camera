@@ -11,6 +11,7 @@ import type {
   ExportOptions,
   Facing,
   Framing,
+  FramingChange,
   GeometryApi,
   Photo,
   PhotoService,
@@ -66,7 +67,70 @@ function localTimestamp(now = new Date()): string {
 // 1. GeometryApi（SPEC 5.2 の式をそのまま仮実装）
 // =========================================================================
 
+const MAX_SCALE = 4;
+
 const fakeGeometry: GeometryApi = {
+  maxScale: MAX_SCALE,
+
+  reframe(
+    source: Size,
+    aspect: AspectRatio,
+    framing: Framing,
+    frame: Size,
+    change: FramingChange,
+  ): Framing {
+    if (!(frame.width > 0 && frame.height > 0)) return framing;
+    const scale = clamp(Math.max(1, framing.scale) * change.zoom, 1, MAX_SCALE);
+    const before = fakeGeometry.coverCrop(source, aspect, framing);
+    const after = fakeGeometry.coverCrop(source, aspect, { ...framing, scale });
+    const anchor = change.anchor ?? { x: frame.width / 2, y: frame.height / 2 };
+
+    const axis = (
+      sourceLength: number,
+      beforeLength: number,
+      afterLength: number,
+      frameLength: number,
+      offset: number,
+      from: number,
+      delta: number,
+      flipped: boolean,
+    ): number => {
+      const range = sourceLength - afterLength;
+      if (range <= 0) return 0;
+      const start =
+        ((sourceLength - beforeLength) * (clamp(offset, -1, 1) + 1)) / 2;
+      const at = (pos: number) => (flipped ? frameLength - pos : pos);
+      const point = start + (at(from) * beforeLength) / frameLength;
+      const next = point - (at(from + delta) * afterLength) / frameLength;
+      return clamp((next / range) * 2 - 1, -1, 1);
+    };
+
+    return {
+      scale,
+      offsetX: axis(
+        source.width,
+        before.width,
+        after.width,
+        frame.width,
+        framing.offsetX,
+        anchor.x,
+        change.dx,
+        change.flipped,
+      ),
+      offsetY: axis(
+        source.height,
+        before.height,
+        after.height,
+        frame.height,
+        framing.offsetY,
+        anchor.y,
+        change.dy,
+        false,
+      ),
+      flipX: framing.flipX,
+    };
+  },
+
   coverCrop(source: Size, aspect: AspectRatio, framing: Framing): Rect {
     const k0 = Math.floor(
       Math.min(source.width / aspect.w, source.height / aspect.h),
@@ -127,14 +191,14 @@ const fakeGeometry: GeometryApi = {
   },
 
   compositeLayout(panel: Size, showDivider: boolean): CompositeLayout {
-    const g = showDivider ? Math.max(2, Math.round(panel.width / 256)) : 0;
+    const b = showDivider ? Math.max(2, Math.round(panel.width * 0.028)) : 0;
     return {
-      canvas: { width: 2 * panel.width + g, height: panel.height },
-      before: { x: 0, y: 0, width: panel.width, height: panel.height },
-      after: { x: panel.width + g, y: 0, width: panel.width, height: panel.height },
+      canvas: { width: 2 * panel.width + 3 * b, height: panel.height + 2 * b },
+      before: { x: b, y: b, width: panel.width, height: panel.height },
+      after: { x: panel.width + 2 * b, y: b, width: panel.width, height: panel.height },
       divider:
-        g > 0
-          ? { x: panel.width, y: 0, width: g, height: panel.height }
+        b > 0
+          ? { x: panel.width + b, y: b, width: b, height: panel.height }
           : null,
     };
   },
@@ -159,7 +223,7 @@ function createInitialState(): AppState {
       showLabels: true,
       showDate: true,
       showDivider: true,
-      gridLines: 0,
+      gridLines: 6,
       mirrorOutput: false,
     },
   };
@@ -182,11 +246,11 @@ function reduce(state: AppState, action: AppAction): AppState {
       return state;
 
     case 'before/framed':
-      if (session.screen === 'before-review') {
+      if (session.screen === 'before-review' || session.screen === 'compare') {
         return {
           ...state,
           session: {
-            screen: 'before-review',
+            ...session,
             before: { ...session.before, framing: action.framing },
           },
         };
@@ -194,12 +258,36 @@ function reduce(state: AppState, action: AppAction): AppState {
       return state;
 
     case 'before/dated':
-      if (session.screen === 'before-review') {
+      if (session.screen === 'before-review' || session.screen === 'compare') {
         return {
           ...state,
           session: {
-            screen: 'before-review',
+            ...session,
             before: { ...session.before, takenOn: action.takenOn },
+          },
+        };
+      }
+      return state;
+
+    case 'after/framed':
+      if (session.screen === 'compare') {
+        return {
+          ...state,
+          session: {
+            ...session,
+            after: { ...session.after, framing: action.framing },
+          },
+        };
+      }
+      return state;
+
+    case 'after/dated':
+      if (session.screen === 'compare') {
+        return {
+          ...state,
+          session: {
+            ...session,
+            after: { ...session.after, takenOn: action.takenOn },
           },
         };
       }
@@ -648,7 +736,17 @@ const fakeComposeService: ComposeService = {
       ASPECT,
       after.framing,
     );
-    const panel = fakeGeometry.panelSize(bCrop, aCrop, ASPECT, 2048);
+    const bFullCrop = fakeGeometry.coverCrop(
+      { width: before.width, height: before.height },
+      ASPECT,
+      { ...before.framing, scale: 1 },
+    );
+    const aFullCrop = fakeGeometry.coverCrop(
+      { width: after.width, height: after.height },
+      ASPECT,
+      { ...after.framing, scale: 1 },
+    );
+    const panel = fakeGeometry.panelSize(bFullCrop, aFullCrop, ASPECT, 2048);
     const layout = fakeGeometry.compositeLayout(panel, options.showDivider);
 
     const canvas = document.createElement('canvas');
@@ -657,7 +755,7 @@ const fakeComposeService: ComposeService = {
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('2d context unavailable');
 
-    ctx.fillStyle = '#000000';
+    ctx.fillStyle = layout.divider ? '#ffffff' : '#000000';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     const drawSide = (

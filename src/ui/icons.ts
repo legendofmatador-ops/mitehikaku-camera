@@ -13,7 +13,9 @@ export type IconName =
   | 'share'
   | 'contrast'
   | 'chevronLeft'
-  | 'trash';
+  | 'trash'
+  | 'adjust'
+  | 'undo';
 
 function createSvg(paths: string[], viewBox = '0 0 24 24'): SVGSVGElement {
   const svg = document.createElementNS(SVG_NS, 'svg');
@@ -96,6 +98,14 @@ const ICON_PATHS: Record<IconName, string[]> = {
     'M14 11v6',
     'M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12',
     'M9 7V4h6v3',
+  ],
+  adjust: [
+    'M6 2v14a2 2 0 0 0 2 2h14',
+    'M18 22V8a2 2 0 0 0-2-2H2',
+  ],
+  undo: [
+    'M3 7v6h6',
+    'M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13',
   ],
 };
 
