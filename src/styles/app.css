@@ -1,0 +1,1008 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text-primary);
+  font-family: var(--font);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+#app {
+  width: 100%;
+  height: 100%;
+}
+
+/* ============================================================
+   App Shell & Fullscreen Viewfinder
+   ============================================================ */
+
+.app-shell {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  background: var(--bg);
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+
+.viewfinder {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.viewfinder[hidden],
+.compare-stage[hidden],
+[hidden] {
+  display: none !important;
+}
+
+/* 3:4 撮影枠アンカー：JS が geometry.frameSize で算出した位置・大きさ */
+.frame-anchor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+}
+
+/* 内カメラ反転レイヤー：映像と Before 重ね表示を同じ反転空間に置く */
+.mirror-layer {
+  position: absolute;
+  inset: 0;
+  transform-origin: center center;
+}
+
+.mirror-layer[data-mirrored="true"] {
+  transform: scaleX(-1);
+}
+
+.video-layer {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-video);
+  pointer-events: none;
+}
+
+.video-layer video {
+  position: absolute;
+  display: block;
+  max-width: none;
+  max-height: none;
+  /* object-fit: cover は使わず placement() で配置する */
+}
+
+/* Before 重ね表示 / Before 確認画像：3:4 枠内にクリップ */
+.onion-layer {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-onion);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.photo-flip-layer {
+  position: absolute;
+  inset: 0;
+  transform-origin: center center;
+}
+
+.photo-flip-layer[data-flip-x="true"] {
+  transform: scaleX(-1);
+}
+
+.photo-flip-layer img {
+  position: absolute;
+  display: block;
+  max-width: none;
+  max-height: none;
+  pointer-events: none;
+}
+
+/* ガイド SVG：反転しない */
+.guide-layer {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-guide);
+  pointer-events: none;
+}
+
+.guide-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  filter: drop-shadow(0 0 1.5px var(--guide-shadow));
+}
+
+.guide-svg line,
+.guide-svg ellipse,
+.guide-svg path {
+  fill: none;
+  stroke: var(--guide-line);
+  vector-effect: non-scaling-stroke;
+}
+
+/* 枠外スクリム＋枠線（白背景でも見える二重コントラスト） */
+.frame-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-scrim);
+  pointer-events: none;
+  box-shadow:
+    0 0 0 9999px var(--scrim-outside),
+    inset 0 0 0 1px rgb(255 255 255 / 0.42),
+    0 0 0 1px rgb(0 0 0 / 0.5);
+}
+
+/* シャッターフラッシュ */
+.shutter-flash {
+  position: absolute;
+  inset: 0;
+  z-index: calc(var(--z-scrim) + 1);
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-fast) var(--ease-glass);
+}
+
+.shutter-flash[data-active="true"] {
+  opacity: 0.72;
+}
+
+/* カメラエラー / タップ開始オーバーレイ（枠内に表示） */
+.camera-overlay-msg {
+  position: absolute;
+  inset: var(--space-4);
+  z-index: calc(var(--z-scrim) + 5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+}
+
+.camera-message-card {
+  width: min(100%, 310px);
+  padding: var(--space-5);
+  border-radius: var(--radius-card);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.camera-message-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--text-primary);
+}
+
+.camera-message-body {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.camera-message-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  justify-content: center;
+  margin-top: var(--space-1);
+}
+
+/* ============================================================
+   Liquid Glass Surface (DESIGN_IOS27 3章)
+   ============================================================ */
+
+.glass {
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  border: var(--glass-border);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--glass-highlight), var(--glass-shadow);
+  color: var(--text-primary);
+}
+
+.glass-card {
+  border-radius: var(--radius-card);
+}
+
+/* 透明度を下げる（iOS Safari 向けアプリ内切替 + OS設定） */
+:root[data-reduce-transparency="true"] .glass {
+  background: var(--glass-solid);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .glass {
+    background: var(--glass-solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* ============================================================
+   Top Bar & Bottom Dock (DESIGN_IOS27 4章)
+   ============================================================ */
+
+.top-bar {
+  position: fixed;
+  top: calc(var(--safe-top) + var(--space-2));
+  left: calc(var(--safe-left) + var(--space-4));
+  right: calc(var(--safe-right) + var(--space-4));
+  z-index: var(--z-controls);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: var(--tap-min);
+  pointer-events: none;
+}
+
+.bottom-dock {
+  position: fixed;
+  bottom: calc(var(--safe-bottom) + var(--space-3));
+  left: calc(var(--safe-left) + var(--space-4));
+  right: calc(var(--safe-right) + var(--space-4));
+  z-index: var(--z-controls);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  pointer-events: none;
+}
+
+.top-bar > *,
+.bottom-dock > * {
+  pointer-events: auto;
+}
+
+/* カプセル内のグループ（ガラスの中にガラスを入れない） */
+.pill-group {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px;
+  min-height: var(--tap-min);
+  max-width: 100%;
+}
+
+/* 共通ボタンリセットとフォーカス */
+button,
+input {
+  font-family: inherit;
+}
+
+button {
+  appearance: none;
+  -webkit-appearance: none;
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-width: var(--tap-min);
+  min-height: var(--tap-min);
+  border-radius: var(--radius-pill);
+  transition:
+    transform var(--duration-fast) var(--ease-glass),
+    background-color var(--duration-fast) var(--ease-glass),
+    opacity var(--duration-fast) var(--ease-glass);
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* カプセル内のボタン */
+.pill-btn {
+  padding: 0 var(--space-3);
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.pill-btn:hover:not(:disabled):not([aria-pressed="true"]):not(.accent-btn):not(.danger-btn) {
+  background: rgb(255 255 255 / 0.12);
+}
+
+.pill-btn.icon-only {
+  padding: 0;
+  width: var(--tap-min);
+}
+
+.pill-btn[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.pill-btn.accent-btn {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
+  padding: 0 var(--space-4);
+}
+
+.pill-btn.danger-btn {
+  background: rgb(255 105 97 / 0.2);
+  color: var(--danger);
+  border: 1px solid rgb(255 105 97 / 0.45);
+  padding: 0 var(--space-4);
+}
+
+.pill-btn.subtle-fill {
+  background: rgb(255 255 255 / 0.14);
+}
+
+.pill-btn svg,
+.icon-svg {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  flex-shrink: 0;
+}
+
+.pill-btn .btn-label {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.pill-btn .btn-label-sm {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.pill-divider {
+  width: 1px;
+  height: 22px;
+  background: rgb(255 255 255 / 0.18);
+  flex-shrink: 0;
+}
+
+/* 状態バッジ（色だけでなく文字で状態を示す） */
+.state-tag {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: var(--radius-pill);
+  background: rgb(255 255 255 / 0.16);
+  color: var(--text-primary);
+}
+
+.pill-btn[aria-pressed="true"] .state-tag {
+  background: rgb(0 0 0 / 0.18);
+  color: var(--on-accent);
+}
+
+/* ============================================================
+   Capture Bottom Dock & Shutter (白背景でも見える二重コントラスト)
+   ============================================================ */
+
+.capture-dock-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.dock-slot-left {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+}
+
+.dock-slot-center {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.dock-slot-right {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+/* シャッターボタン（ガラス外・白＋暗い縁取りの二重） */
+.shutter-btn {
+  width: var(--shutter-size);
+  height: var(--shutter-size);
+  border-radius: 50%;
+  border: 4px solid #fff;
+  background: rgb(0 0 0 / 0.25);
+  padding: 5px;
+  box-shadow:
+    0 0 0 1.5px rgb(0 0 0 / 0.65),
+    0 4px 16px rgb(0 0 0 / 0.45);
+  position: relative;
+}
+
+.shutter-btn::after {
+  content: "";
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.2);
+  transition: transform var(--duration-fast) var(--ease-glass);
+}
+
+.shutter-btn:active:not(:disabled)::after {
+  transform: scale(0.88);
+}
+
+/* 透過スライダーカプセル（After 撮影のみ） */
+.opacity-pill {
+  width: min(100%, 340px);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-4);
+  min-height: var(--tap-min);
+}
+
+.opacity-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.opacity-value {
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  min-width: 38px;
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.opacity-slider {
+  flex: 1;
+  min-width: 80px;
+  height: var(--tap-min);
+  margin: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.opacity-slider::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: rgb(255 255 255 / 0.34);
+  border: 1px solid rgb(0 0 0 / 0.35);
+}
+
+.opacity-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  margin-top: -10px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid rgb(0 0 0 / 0.45);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.5);
+}
+
+.opacity-slider::-moz-range-track {
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: rgb(255 255 255 / 0.34);
+  border: 1px solid rgb(0 0 0 / 0.35);
+}
+
+.opacity-slider::-moz-range-thumb {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid rgb(0 0 0 / 0.45);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.5);
+}
+
+/* ============================================================
+   Before Review Controls
+   ============================================================ */
+
+.date-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px var(--space-2) 2px var(--space-3);
+  min-height: var(--tap-min);
+}
+
+.date-pill-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.date-input {
+  min-height: 36px;
+  background: rgb(255 255 255 / 0.12);
+  color: var(--text-primary);
+  border: 1px solid rgb(255 255 255 / 0.22);
+  border-radius: var(--radius-pill);
+  padding: 0 var(--space-3);
+  font-size: 13px;
+  font-weight: 600;
+  color-scheme: dark;
+}
+
+.review-actions-pill {
+  width: min(100%, 380px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+  padding: var(--space-1);
+}
+
+.review-actions-pill .pill-btn {
+  flex: 1 1 auto;
+  padding: 0 var(--space-2);
+}
+
+.review-actions-pill .accent-btn {
+  flex: 1.35 1 auto;
+  padding: 0 var(--space-3);
+}
+
+/* ============================================================
+   Compare Screen (B5)
+   ============================================================ */
+
+.compare-stage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding:
+    calc(var(--safe-top) + 64px)
+    calc(var(--safe-left) + var(--space-3))
+    calc(var(--safe-bottom) + 178px)
+    calc(var(--safe-right) + var(--space-3));
+  background: var(--bg);
+}
+
+.compare-image-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 完成画像：長押し保存を許可する（DESIGN_IOS27 6章） */
+.compare-image {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: var(--radius-inner);
+  box-shadow: 0 8px 32px rgb(0 0 0 / 0.65);
+  user-select: auto;
+  -webkit-user-select: auto;
+  -webkit-touch-callout: default;
+  touch-action: auto;
+}
+
+.compare-status {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  text-align: center;
+  color: var(--text-primary);
+}
+
+.compare-dock-card {
+  width: min(100%, 420px);
+  padding: var(--space-2) var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.compare-options-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--space-1);
+}
+
+.option-chip {
+  min-height: var(--tap-min);
+  padding: var(--space-1);
+  border-radius: var(--radius-inner);
+  background: rgb(255 255 255 / 0.1);
+  color: var(--text-primary);
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.option-chip[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.option-chip .chip-state {
+  font-size: 10px;
+  font-weight: 700;
+  opacity: 0.9;
+}
+
+.compare-actions-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.compare-actions-row .retake-btn {
+  flex: 1;
+  background: rgb(255 255 255 / 0.14);
+}
+
+.compare-actions-row .save-btn {
+  flex: 1.4;
+}
+
+.compare-hint {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.35;
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+/* ============================================================
+   In-App Sheets (Guide Selector & Confirm Dialog)
+   ============================================================ */
+
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-sheet);
+  background: rgb(0 0 0 / 0.55);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding:
+    calc(var(--safe-top) + var(--space-4))
+    calc(var(--safe-right) + var(--space-3))
+    calc(var(--safe-bottom) + var(--space-3))
+    calc(var(--safe-left) + var(--space-3));
+}
+
+.sheet-panel {
+  width: min(100%, 420px);
+  max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 32px);
+  overflow-y: auto;
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.sheet-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.sheet-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.sheet-section-label {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.sheet-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-2);
+}
+
+.sheet-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--space-2);
+}
+
+.sheet-option-btn {
+  min-height: var(--tap-min);
+  padding: var(--space-2);
+  border-radius: var(--radius-inner);
+  background: rgb(255 255 255 / 0.12);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sheet-option-btn[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
+}
+
+.sheet-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-inner);
+  background: rgb(255 255 255 / 0.1);
+  min-height: var(--tap-min);
+  width: 100%;
+  text-align: left;
+}
+
+.sheet-toggle-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sheet-toggle-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.sheet-toggle-desc {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+
+.sheet-toggle-pill {
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 700;
+  background: rgb(255 255 255 / 0.18);
+  color: var(--text-primary);
+  flex-shrink: 0;
+}
+
+.sheet-toggle-row[aria-pressed="true"] .sheet-toggle-pill {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.confirm-body {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.confirm-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.confirm-actions .pill-btn {
+  flex: 1;
+}
+
+/* ============================================================
+   Toast (role="status")
+   ============================================================ */
+
+.toast-region {
+  position: fixed;
+  top: calc(var(--safe-top) + 64px);
+  left: calc(var(--safe-left) + var(--space-4));
+  right: calc(var(--safe-right) + var(--space-4));
+  z-index: var(--z-toast);
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.toast-pill {
+  max-width: min(100%, 360px);
+  padding: var(--space-2) var(--space-4);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
+  opacity: 0;
+  transform: translateY(-6px);
+  transition:
+    opacity var(--duration-fast) var(--ease-glass),
+    transform var(--duration-fast) var(--ease-glass);
+}
+
+.toast-pill[data-visible="false"] {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.toast-pill[data-visible="true"] {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* ============================================================
+   Splash Overlay (B9, SPEC 8章)
+   ============================================================ */
+
+.splash-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-splash);
+  background: radial-gradient(circle at 50% 35%, #1c1c20 0%, #000 72%);
+  color: var(--text-primary);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding:
+    calc(var(--safe-top) + var(--space-6))
+    calc(var(--safe-right) + var(--space-5))
+    calc(var(--safe-bottom) + var(--space-6))
+    calc(var(--safe-left) + var(--space-5));
+  text-align: center;
+  gap: var(--space-4);
+  cursor: pointer;
+  opacity: 1;
+  transition: opacity var(--duration) var(--ease-glass);
+}
+
+.splash-overlay[data-closing="true"] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.splash-mark {
+  width: 76px;
+  height: 76px;
+  border-radius: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgb(255 255 255 / 0.08);
+  border: 1px solid rgb(255 255 255 / 0.2);
+  box-shadow: var(--glass-highlight), var(--glass-shadow);
+}
+
+.splash-title {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: var(--text-primary);
+}
+
+.splash-tagline {
+  margin: 0;
+  max-width: 300px;
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--text-secondary);
+}
+
+.splash-skip {
+  margin-top: var(--space-3);
+  font-size: 12px;
+  color: var(--text-secondary);
+  opacity: 0.8;
+}
+
+/* Hidden file input */
+.sr-only-input {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+/* ============================================================
+   Compact Viewport Adjustments (e.g. 375×667)
+   ============================================================ */
+
+@media (max-height: 700px) {
+  :root {
+    --shutter-size: 64px;
+  }
+
+  .bottom-dock {
+    bottom: calc(var(--safe-bottom) + var(--space-2));
+    gap: var(--space-1);
+  }
+
+  .compare-stage {
+    padding-top: calc(var(--safe-top) + 58px);
+    padding-bottom: calc(var(--safe-bottom) + 166px);
+  }
+}
+
+/* ============================================================
+   Reduced Motion (DESIGN_IOS27 6章)
+   ============================================================ */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
