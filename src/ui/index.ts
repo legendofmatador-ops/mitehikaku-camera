@@ -15,6 +15,12 @@ import type {
   Size,
 } from '../types/app';
 import {
+  openAdjustOverlay,
+  type AdjustOverlayHandle,
+  type AdjustTarget,
+} from './adjustOverlay';
+import { attachFramingGestures } from './gestures';
+import {
   formatGridDimensions,
   guideShortLabel,
   renderGuideSvg,
@@ -34,46 +40,49 @@ const IDENTITY_FRAMING: Framing = {
   flipX: false,
 };
 
+function framingEquals(a: Framing, b: Framing): boolean {
+  return (
+    a.scale === b.scale &&
+    a.offsetX === b.offsetX &&
+    a.offsetY === b.offsetY &&
+    a.flipX === b.flipX
+  );
+}
+
+function isDefaultTransform(framing: Framing): boolean {
+  return framing.scale === 1 && framing.offsetX === 0 && framing.offsetY === 0;
+}
+
 function getCameraErrorCopy(
   kind: CameraErrorKind,
   screen: AppState['session']['screen'],
 ): { title: string; body: string } {
-  const canPickLibrary = screen === 'before-capture';
+  const photoLabel = screen === 'after-capture' ? 'After写真' : 'Before写真';
   switch (kind) {
     case 'denied':
       return {
         title: 'カメラのアクセスが許可されていません',
-        body: canPickLibrary
-          ? '設定でカメラを許可して再試行するか、写真ライブラリからBefore写真を選んでください。'
-          : '設定でカメラを許可してから「再試行」を押してください。',
+        body: `設定でカメラを許可して再試行するか、写真ライブラリから${photoLabel}を選んでください。`,
       };
     case 'not-found':
       return {
         title: 'カメラが見つかりませんでした',
-        body: canPickLibrary
-          ? 'この端末で利用できるカメラを検出できませんでした。写真ライブラリからBefore写真を選べます。'
-          : 'この端末で利用できるカメラを検出できませんでした。カメラを確認して「再試行」を押してください。',
+        body: `この端末で利用できるカメラを検出できませんでした。写真ライブラリから${photoLabel}を選べます。`,
       };
     case 'busy':
       return {
         title: 'カメラが他のアプリで使用中です',
-        body: canPickLibrary
-          ? '他のアプリやタブを閉じてから再試行するか、写真ライブラリからBefore写真を選んでください。'
-          : '他のアプリやタブを閉じてから「再試行」を押してください。',
+        body: `他のアプリやタブを閉じてから再試行するか、写真ライブラリから${photoLabel}を選んでください。`,
       };
     case 'insecure':
       return {
         title: '安全な接続（HTTPS）が必要です',
-        body: canPickLibrary
-          ? 'カメラ撮影は HTTPS または localhost で利用できます。写真ライブラリからの読み込みは利用できます。'
-          : 'After撮影は HTTPS または localhost でカメラを使って行います。',
+        body: `カメラ撮影は HTTPS または localhost で利用できます。写真ライブラリから${photoLabel}を選べます。`,
       };
     case 'unknown':
       return {
         title: 'カメラを起動できませんでした',
-        body: canPickLibrary
-          ? '一時的なエラーが発生しました。再試行するか、写真ライブラリからBefore写真を選んでください。'
-          : '一時的なエラーが発生しました。「再試行」を押してください。',
+        body: `一時的なエラーが発生しました。再試行するか、写真ライブラリから${photoLabel}を選んでください。`,
       };
   }
 }
@@ -152,15 +161,25 @@ export const mountUi: MountUi = (root, services) => {
   // Compare composite state (SPEC 4.3: File は事前に生成しておく)
   let compositeKey: string | null = null;
   let compositeSeq = 0;
+  let compositeScheduled = false;
   let readyFile: File | null = null;
   let compositeUrl: string | null = null;
   let isComposing = false;
   let composeFailed = false;
   let isSaving = false;
 
-  // Guide / Confirm sheet state
+  // Library picker target (before-capture / after-capture 共用)
+  let pendingLibraryTarget: 'before' | 'after' = 'before';
+
+  // Before-review framing draft (指の操作中・スライダー操作中は下書きのみ更新)
+  let reviewDraftPhotoId: string | null = null;
+  let reviewDraftFraming: Framing | null = null;
+  let lastSyncedReviewFraming: Framing | null = null;
+
+  // Guide / Confirm / Adjust overlay state
   let guideSheet: GuideSheetHandle | null = null;
   let confirmClose: (() => void) | null = null;
+  let adjustOverlay: AdjustOverlayHandle | null = null;
   let lastGuideKey = '';
 
   // Toast timer
@@ -500,8 +519,7 @@ export const mountUi: MountUi = (root, services) => {
   libraryLabel.textContent = 'ライブラリ';
   libraryBtn.appendChild(libraryLabel);
   libraryBtn.addEventListener('click', () => {
-    fileInput.value = '';
-    fileInput.click();
+    openLibraryPicker('before');
   });
   libraryPill.appendChild(libraryBtn);
   beforeLeftSlot.appendChild(libraryPill);
@@ -521,7 +539,100 @@ export const mountUi: MountUi = (root, services) => {
   beforeRightSlot.className = 'dock-slot-right';
   dockBeforeCapture.append(beforeLeftSlot, beforeCenterSlot, beforeRightSlot);
 
-  // 2) Before Review Bottom Dock
+  // 2) Before Review Bottom Dock (拡大・元に戻す + 決定アクション)
+  const dockReviewZoom = document.createElement('div');
+  dockReviewZoom.className = 'glass zoom-pill';
+
+  const reviewZoomLabel = document.createElement('span');
+  reviewZoomLabel.className = 'opacity-label';
+  reviewZoomLabel.textContent = '拡大';
+
+  const reviewZoomSlider = document.createElement('input');
+  reviewZoomSlider.type = 'range';
+  reviewZoomSlider.min = '100';
+  reviewZoomSlider.max = String(Math.round(services.geometry.maxScale * 100));
+  reviewZoomSlider.step = '1';
+  reviewZoomSlider.value = '100';
+  reviewZoomSlider.className = 'opacity-slider';
+  reviewZoomSlider.setAttribute('aria-label', 'Beforeの拡大率');
+
+  const reviewZoomValue = document.createElement('span');
+  reviewZoomValue.className = 'opacity-value';
+  reviewZoomValue.textContent = '100%';
+
+  const reviewResetBtn = document.createElement('button');
+  reviewResetBtn.type = 'button';
+  reviewResetBtn.className = 'pill-btn subtle-fill zoom-reset-btn';
+  reviewResetBtn.setAttribute('aria-label', '拡大と位置を元に戻す');
+  reviewResetBtn.append(createIcon('undo'));
+  const reviewResetLabel = document.createElement('span');
+  reviewResetLabel.className = 'btn-label-sm';
+  reviewResetLabel.textContent = '元に戻す';
+  reviewResetBtn.appendChild(reviewResetLabel);
+
+  reviewZoomSlider.addEventListener('input', () => {
+    const sess = services.store.getState().session;
+    if (
+      sess.screen !== 'before-review' ||
+      currentFrame.width <= 0 ||
+      currentFrame.height <= 0
+    ) {
+      return;
+    }
+    const pct = Math.max(
+      100,
+      Math.min(
+        Math.round(services.geometry.maxScale * 100),
+        Math.round(Number(reviewZoomSlider.value)),
+      ),
+    );
+    const cur = getReviewFraming(sess.before);
+    const zoom = pct / 100 / Math.max(1, cur.scale);
+    const next = services.geometry.reframe(
+      { width: sess.before.width, height: sess.before.height },
+      services.aspect,
+      cur,
+      currentFrame,
+      {
+        zoom,
+        dx: 0,
+        dy: 0,
+        flipped: cur.flipX,
+      },
+    );
+    reviewDraftFraming = next;
+    updateBeforePhotoPlacement();
+    syncReviewZoomUi(next);
+  });
+
+  reviewZoomSlider.addEventListener('change', () => {
+    commitReviewDraftFraming();
+  });
+
+  reviewResetBtn.addEventListener('click', () => {
+    const sess = services.store.getState().session;
+    if (sess.screen !== 'before-review') return;
+    const cur = getReviewFraming(sess.before);
+    if (isDefaultTransform(cur)) return;
+    const next: Framing = {
+      ...cur,
+      scale: 1,
+      offsetX: 0,
+      offsetY: 0,
+    };
+    reviewDraftFraming = next;
+    updateBeforePhotoPlacement();
+    syncReviewZoomUi(next);
+    commitReviewDraftFraming();
+  });
+
+  dockReviewZoom.append(
+    reviewZoomLabel,
+    reviewZoomSlider,
+    reviewZoomValue,
+    reviewResetBtn,
+  );
+
   const dockBeforeReview = document.createElement('div');
   dockBeforeReview.className = 'glass review-actions-pill';
 
@@ -544,12 +655,15 @@ export const mountUi: MountUi = (root, services) => {
   flipBeforeBtn.addEventListener('click', () => {
     const sess = services.store.getState().session;
     if (sess.screen !== 'before-review') return;
+    const cur = getReviewFraming(sess.before);
+    const next: Framing = {
+      ...cur,
+      flipX: !cur.flipX,
+    };
+    reviewDraftFraming = next;
     services.store.dispatch({
       type: 'before/framed',
-      framing: {
-        ...sess.before.framing,
-        flipX: !sess.before.framing.flipX,
-      },
+      framing: next,
     });
   });
 
@@ -562,6 +676,7 @@ export const mountUi: MountUi = (root, services) => {
   confirmBeforeLabel.textContent = 'この写真で決定';
   confirmBeforeBtn.appendChild(confirmBeforeLabel);
   confirmBeforeBtn.addEventListener('click', () => {
+    commitReviewDraftFraming();
     services.store.dispatch({ type: 'before/confirmed' });
   });
 
@@ -619,6 +734,22 @@ export const mountUi: MountUi = (root, services) => {
 
   const afterLeftSlot = document.createElement('div');
   afterLeftSlot.className = 'dock-slot-left';
+  const afterLibraryPill = document.createElement('div');
+  afterLibraryPill.className = 'glass pill-group';
+  const afterLibraryBtn = document.createElement('button');
+  afterLibraryBtn.type = 'button';
+  afterLibraryBtn.className = 'pill-btn';
+  afterLibraryBtn.setAttribute('aria-label', '写真ライブラリからAfterを読み込む');
+  afterLibraryBtn.append(createIcon('library'));
+  const afterLibraryLabel = document.createElement('span');
+  afterLibraryLabel.className = 'btn-label-sm';
+  afterLibraryLabel.textContent = 'ライブラリ';
+  afterLibraryBtn.appendChild(afterLibraryLabel);
+  afterLibraryBtn.addEventListener('click', () => {
+    openLibraryPicker('after');
+  });
+  afterLibraryPill.appendChild(afterLibraryBtn);
+  afterLeftSlot.appendChild(afterLibraryPill);
 
   const afterCenterSlot = document.createElement('div');
   afterCenterSlot.className = 'dock-slot-center';
@@ -711,6 +842,18 @@ export const mountUi: MountUi = (root, services) => {
     compareOptionsRow.appendChild(btn);
   }
 
+  const adjustCompareBtn = document.createElement('button');
+  adjustCompareBtn.type = 'button';
+  adjustCompareBtn.className = 'pill-btn subtle-fill compare-adjust-btn';
+  adjustCompareBtn.append(createIcon('adjust'));
+  const adjustCompareLabel = document.createElement('span');
+  adjustCompareLabel.className = 'btn-label';
+  adjustCompareLabel.textContent = '位置・大きさを調整';
+  adjustCompareBtn.appendChild(adjustCompareLabel);
+  adjustCompareBtn.addEventListener('click', () => {
+    openCompareAdjustOverlay('after');
+  });
+
   const compareActionsRow = document.createElement('div');
   compareActionsRow.className = 'compare-actions-row';
 
@@ -774,10 +917,16 @@ export const mountUi: MountUi = (root, services) => {
   compareHint.textContent =
     '共有シートで「画像を保存」を選ぶと写真アプリに保存されます（長押し保存も可）';
 
-  dockCompare.append(compareOptionsRow, compareActionsRow, compareHint);
+  dockCompare.append(
+    compareOptionsRow,
+    adjustCompareBtn,
+    compareActionsRow,
+    compareHint,
+  );
 
   bottomDock.append(
     dockBeforeCapture,
+    dockReviewZoom,
     dockBeforeReview,
     dockAfterSlider,
     dockAfterRow,
@@ -795,16 +944,33 @@ export const mountUi: MountUi = (root, services) => {
   root.appendChild(shell);
 
   // =========================================================================
-  // File Input Handler (Library Import)
+  // File Input Handler (Library Import: Before / After 共用)
   // =========================================================================
+
+  function openLibraryPicker(target: 'before' | 'after'): void {
+    pendingLibraryTarget = target;
+    fileInput.value = '';
+    fileInput.click();
+  }
 
   fileInput.addEventListener('change', () => {
     const file = fileInput.files?.[0];
     if (!file) return;
+    const target = pendingLibraryTarget;
     void services.photos.fromFile(file, 'library').then(
       (photo) => {
         if (unmounted) return;
-        services.store.dispatch({ type: 'before/acquired', photo });
+        if (target === 'after') {
+          if (services.store.getState().session.screen !== 'after-capture') {
+            return;
+          }
+          services.store.dispatch({ type: 'after/acquired', photo });
+          if (services.store.getState().session.screen === 'compare') {
+            openCompareAdjustOverlay('after');
+          }
+        } else {
+          services.store.dispatch({ type: 'before/acquired', photo });
+        }
       },
       () => {
         if (unmounted) return;
@@ -849,6 +1015,58 @@ export const mountUi: MountUi = (root, services) => {
       confirmClose();
       confirmClose = null;
     }
+    if (adjustOverlay) {
+      adjustOverlay.close();
+      adjustOverlay = null;
+    }
+  }
+
+  function openCompareAdjustOverlay(initialTarget: AdjustTarget): void {
+    const state = services.store.getState();
+    if (state.session.screen !== 'compare') return;
+    closeAllSheets();
+    adjustOverlay = openAdjustOverlay({
+      container: shell,
+      before: state.session.before,
+      after: state.session.after,
+      aspect: services.aspect,
+      geometry: services.geometry,
+      exportOptions: state.exportOptions,
+      fallbackGridDivisions: state.settings.gridDivisions,
+      initialTarget,
+      onApply: (result) => {
+        const latest = services.store.getState();
+        if (latest.session.screen !== 'compare') return;
+        const { before, after } = latest.session;
+        if (!framingEquals(result.beforeFraming, before.framing)) {
+          services.store.dispatch({
+            type: 'before/framed',
+            framing: result.beforeFraming,
+          });
+        }
+        if (!framingEquals(result.afterFraming, after.framing)) {
+          services.store.dispatch({
+            type: 'after/framed',
+            framing: result.afterFraming,
+          });
+        }
+        if (result.beforeTakenOn !== before.takenOn) {
+          services.store.dispatch({
+            type: 'before/dated',
+            takenOn: result.beforeTakenOn,
+          });
+        }
+        if (result.afterTakenOn !== after.takenOn) {
+          services.store.dispatch({
+            type: 'after/dated',
+            takenOn: result.afterTakenOn,
+          });
+        }
+      },
+      onClose: () => {
+        adjustOverlay = null;
+      },
+    });
   }
 
   function toggleGuideSheet(): void {
@@ -986,20 +1204,54 @@ export const mountUi: MountUi = (root, services) => {
     return null;
   }
 
+  function getReviewFraming(before: Photo): Framing {
+    return reviewDraftFraming ?? before.framing;
+  }
+
+  function syncReviewZoomUi(framing: Framing): void {
+    const pct = Math.round(framing.scale * 100);
+    const pctStr = String(pct);
+    if (reviewZoomSlider.value !== pctStr) {
+      reviewZoomSlider.value = pctStr;
+    }
+    const pctLabel = `${pct}%`;
+    if (reviewZoomValue.textContent !== pctLabel) {
+      reviewZoomValue.textContent = pctLabel;
+    }
+    reviewResetBtn.disabled = isDefaultTransform(framing);
+  }
+
+  function commitReviewDraftFraming(): void {
+    const sess = services.store.getState().session;
+    if (sess.screen !== 'before-review' || !reviewDraftFraming) return;
+    if (!framingEquals(reviewDraftFraming, sess.before.framing)) {
+      services.store.dispatch({
+        type: 'before/framed',
+        framing: { ...reviewDraftFraming },
+      });
+    }
+  }
+
   function updateBeforePhotoPlacement(): void {
-    const before = getActiveBeforePhoto(services.store.getState());
+    const state = services.store.getState();
+    const before = getActiveBeforePhoto(state);
     if (!before || currentFrame.width <= 0 || currentFrame.height <= 0) {
       return;
     }
+
+    const activeFraming =
+      state.session.screen === 'before-review'
+        ? getReviewFraming(before)
+        : before.framing;
 
     const placementKey = [
       before.id,
       before.width,
       before.height,
-      before.framing.scale,
-      before.framing.offsetX,
-      before.framing.offsetY,
-      before.framing.flipX ? '1' : '0',
+      activeFraming.scale,
+      activeFraming.offsetX,
+      activeFraming.offsetY,
+      activeFraming.flipX ? '1' : '0',
       currentFrame.width,
       currentFrame.height,
     ].join('|');
@@ -1012,7 +1264,7 @@ export const mountUi: MountUi = (root, services) => {
     const crop = services.geometry.coverCrop(
       source,
       services.aspect,
-      before.framing,
+      activeFraming,
     );
     const rect = services.geometry.placement(source, crop, currentFrame);
 
@@ -1020,7 +1272,7 @@ export const mountUi: MountUi = (root, services) => {
     beforeImg.style.top = `${rect.y}px`;
     beforeImg.style.width = `${rect.width}px`;
     beforeImg.style.height = `${rect.height}px`;
-    photoFlipLayer.dataset.flipX = String(before.framing.flipX);
+    photoFlipLayer.dataset.flipX = String(activeFraming.flipX);
   }
 
   function syncBeforePhotoUrl(photo: Photo | null): void {
@@ -1083,14 +1335,13 @@ export const mountUi: MountUi = (root, services) => {
     });
     actions.appendChild(retryBtn);
 
-    if (screen === 'before-capture') {
+    if (isCaptureScreen(screen)) {
       const pickBtn = document.createElement('button');
       pickBtn.type = 'button';
       pickBtn.className = 'pill-btn subtle-fill';
       pickBtn.textContent = '写真から選ぶ';
       pickBtn.addEventListener('click', () => {
-        fileInput.value = '';
-        fileInput.click();
+        openLibraryPicker(screen === 'after-capture' ? 'after' : 'before');
       });
       actions.appendChild(pickBtn);
     }
@@ -1348,6 +1599,7 @@ export const mountUi: MountUi = (root, services) => {
   function clearComposite(): void {
     compositeSeq += 1;
     compositeKey = null;
+    compositeScheduled = false;
     readyFile = null;
     isComposing = false;
     composeFailed = false;
@@ -1423,6 +1675,36 @@ export const mountUi: MountUi = (root, services) => {
 
     compareStatus.hidden = true;
     compareStatus.replaceChildren();
+  }
+
+  function scheduleRebuildComposite(
+    before: Photo,
+    after: Photo,
+    options: ExportOptions,
+  ): void {
+    const key = makeCompositeKey(before, after, options);
+    if (key === compositeKey && (readyFile || isComposing)) {
+      return;
+    }
+    compositeKey = null;
+    isComposing = true;
+    composeFailed = false;
+    readyFile = null;
+    updateSaveButtonState();
+    renderCompareStatus();
+    if (compositeScheduled) return;
+    compositeScheduled = true;
+    queueMicrotask(() => {
+      compositeScheduled = false;
+      if (unmounted) return;
+      const cur = services.store.getState();
+      if (cur.session.screen !== 'compare') return;
+      void rebuildComposite(
+        cur.session.before,
+        cur.session.after,
+        cur.exportOptions,
+      );
+    });
   }
 
   async function rebuildComposite(
@@ -1518,12 +1800,21 @@ export const mountUi: MountUi = (root, services) => {
 
       // Bottom dock slots
       dockBeforeCapture.hidden = screen !== 'before-capture';
+      dockReviewZoom.hidden = screen !== 'before-review';
       dockBeforeReview.hidden = screen !== 'before-review';
       dockAfterSlider.hidden = screen !== 'after-capture';
       dockAfterRow.hidden = screen !== 'after-capture';
       dockCompare.hidden = screen !== 'compare';
 
+      viewfinder.dataset.interactive = String(screen === 'before-review');
       guideLayer.hidden = !isCaptureScreen(screen);
+
+      if (screen !== 'before-review') {
+        reviewDraftFraming = null;
+        reviewDraftPhotoId = null;
+        lastSyncedReviewFraming = null;
+      }
+      lastBeforePlacementKey = '';
     }
 
     // 3. Guide SVG & labels（変化時のみ更新）
@@ -1553,7 +1844,18 @@ export const mountUi: MountUi = (root, services) => {
         onionLayer.style.opacity = '1';
         lastOnionOpacity = '1';
       }
+      if (
+        reviewDraftPhotoId !== session.before.id ||
+        !reviewDraftFraming ||
+        !lastSyncedReviewFraming ||
+        !framingEquals(session.before.framing, lastSyncedReviewFraming)
+      ) {
+        reviewDraftPhotoId = session.before.id;
+        reviewDraftFraming = { ...session.before.framing };
+        lastSyncedReviewFraming = { ...session.before.framing };
+      }
       updateBeforePhotoPlacement();
+      syncReviewZoomUi(getReviewFraming(session.before));
 
       // Date input
       const dateVal = session.before.takenOn ?? '';
@@ -1640,7 +1942,7 @@ export const mountUi: MountUi = (root, services) => {
           }
         }
       }
-      void rebuildComposite(session.before, session.after, exportOptions);
+      scheduleRebuildComposite(session.before, session.after, exportOptions);
     } else if (compositeKey !== null || compositeUrl !== null) {
       clearComposite();
     }
@@ -1677,6 +1979,36 @@ export const mountUi: MountUi = (root, services) => {
     updateFrameLayout();
   };
 
+  const detachReviewGestures = attachFramingGestures(viewfinder, {
+    isEnabled: () =>
+      !unmounted &&
+      services.store.getState().session.screen === 'before-review' &&
+      currentFrame.width > 0 &&
+      currentFrame.height > 0,
+    getFrameElement: () => frameAnchor,
+    onChange: (change) => {
+      const sess = services.store.getState().session;
+      if (sess.screen !== 'before-review') return;
+      const cur = getReviewFraming(sess.before);
+      const next = services.geometry.reframe(
+        { width: sess.before.width, height: sess.before.height },
+        services.aspect,
+        cur,
+        currentFrame,
+        {
+          ...change,
+          flipped: cur.flipX,
+        },
+      );
+      reviewDraftFraming = next;
+      updateBeforePhotoPlacement();
+      syncReviewZoomUi(next);
+    },
+    onCommit: () => {
+      commitReviewDraftFraming();
+    },
+  });
+
   const resizeObserver = new ResizeObserver(() => {
     updateFrameLayout();
   });
@@ -1705,6 +2037,7 @@ export const mountUi: MountUi = (root, services) => {
     unmounted = true;
     unmountSplash();
     closeAllSheets();
+    detachReviewGestures();
     unsubscribeStore();
     resizeObserver.disconnect();
     document.removeEventListener('visibilitychange', onVisibilityChange);

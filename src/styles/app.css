@@ -47,6 +47,15 @@ body {
   background: var(--bg);
 }
 
+.viewfinder[data-interactive="true"] {
+  touch-action: none;
+  cursor: grab;
+}
+
+.viewfinder[data-interactive="true"]:active {
+  cursor: grabbing;
+}
+
 .viewfinder[hidden],
 .compare-stage[hidden],
 [hidden] {
@@ -355,6 +364,10 @@ button:disabled {
   width: var(--tap-min);
 }
 
+.pill-btn.subtle-fill {
+  background: rgb(255 255 255 / 0.14);
+}
+
 .pill-btn[aria-pressed="true"] {
   background: var(--accent);
   color: var(--on-accent);
@@ -372,10 +385,6 @@ button:disabled {
   color: var(--danger);
   border: 1px solid rgb(255 105 97 / 0.45);
   padding: 0 var(--space-4);
-}
-
-.pill-btn.subtle-fill {
-  background: rgb(255 255 255 / 0.14);
 }
 
 .pill-btn svg,
@@ -600,6 +609,25 @@ button:disabled {
   padding: 0 var(--space-3);
 }
 
+.zoom-pill {
+  width: min(100%, 380px);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 2px var(--space-2) 2px var(--space-3);
+  min-height: var(--tap-min);
+}
+
+.zoom-reset-btn {
+  padding: 0 var(--space-2);
+  flex-shrink: 0;
+}
+
+.zoom-reset-btn .icon-svg {
+  width: 18px;
+  height: 18px;
+}
+
 /* ============================================================
    Compare Screen (B5)
    ============================================================ */
@@ -694,6 +722,16 @@ button:disabled {
   opacity: 0.9;
 }
 
+.compare-adjust-btn {
+  width: 100%;
+  justify-content: center;
+}
+
+.compare-adjust-btn .icon-svg {
+  width: 20px;
+  height: 20px;
+}
+
 .compare-actions-row {
   display: flex;
   align-items: center;
@@ -715,6 +753,134 @@ button:disabled {
   line-height: 1.35;
   text-align: center;
   color: var(--text-secondary);
+}
+
+/* ============================================================
+   Compare Adjust Overlay (SPEC 3.5: 位置・大きさを調整)
+   ============================================================ */
+
+.adjust-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-adjust);
+  background: var(--bg);
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.adjust-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  cursor: grab;
+}
+
+.adjust-stage:active {
+  cursor: grabbing;
+}
+
+.adjust-photo-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.adjust-active-layer {
+  z-index: var(--z-video);
+}
+
+.adjust-ghost-layer {
+  z-index: var(--z-onion);
+}
+
+.adjust-top-bar {
+  position: fixed;
+  top: calc(var(--safe-top) + var(--space-2));
+  left: calc(var(--safe-left) + var(--space-3));
+  right: calc(var(--safe-right) + var(--space-3));
+  z-index: calc(var(--z-adjust) + 10);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: var(--tap-min);
+  pointer-events: none;
+}
+
+.adjust-top-bar > * {
+  pointer-events: auto;
+}
+
+.adjust-segment .adjust-tab-btn {
+  padding: 0 var(--space-3);
+  font-size: 13px;
+}
+
+.adjust-bottom-dock {
+  position: fixed;
+  bottom: calc(var(--safe-bottom) + var(--space-2));
+  left: calc(var(--safe-left) + var(--space-3));
+  right: calc(var(--safe-right) + var(--space-3));
+  z-index: calc(var(--z-adjust) + 10);
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.adjust-bottom-dock > * {
+  pointer-events: auto;
+}
+
+.adjust-dock-card {
+  width: min(100%, 420px);
+  padding: var(--space-2) var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.adjust-control-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap-min);
+}
+
+.adjust-row-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.adjust-reset-btn,
+.adjust-ghost-btn {
+  padding: 0 var(--space-2);
+  flex-shrink: 0;
+}
+
+.adjust-reset-btn .icon-svg,
+.adjust-ghost-btn .icon-svg {
+  width: 18px;
+  height: 18px;
+}
+
+.adjust-date-row {
+  justify-content: space-between;
+}
+
+.adjust-date-label {
+  min-width: 78px;
+}
+
+.adjust-date-input {
+  flex: 1;
+  min-width: 0;
 }
 
 /* ============================================================
@@ -1005,6 +1171,22 @@ button:disabled {
   .compare-stage {
     padding-top: calc(var(--safe-top) + 58px);
     padding-bottom: calc(var(--safe-bottom) + 166px);
+  }
+
+  .adjust-dock-card {
+    padding: var(--space-1) var(--space-3);
+    gap: 2px;
+  }
+}
+
+@media (max-width: 380px) {
+  .capture-dock-row .pill-btn {
+    padding: 0 var(--space-2);
+  }
+
+  .adjust-top-bar .pill-btn {
+    padding: 0 var(--space-2);
+    font-size: 13px;
   }
 }
 
