@@ -1,0 +1,67 @@
+:root {
+  color-scheme: dark;
+
+  /* Liquid Glass */
+  --glass-tint-rgb: 28 28 30;
+  --glass-alpha: 0.68; /* 0.65 未満にしない（DESIGN_IOS27 5章） */
+  --glass-bg: rgb(var(--glass-tint-rgb) / var(--glass-alpha));
+  --glass-blur: 20px;
+  --glass-saturate: 180%;
+  --glass-border: 1px solid rgb(255 255 255 / 0.18);
+  --glass-highlight: inset 0 1px 0 rgb(255 255 255 / 0.32),
+    inset 0 -1px 0 rgb(255 255 255 / 0.08);
+  --glass-shadow: 0 8px 28px rgb(0 0 0 / 0.35);
+  --glass-solid: #1c1c1e;
+
+  /* 色 */
+  --bg: #000;
+  --text-primary: #fff;
+  --text-secondary: rgb(255 255 255 / 0.9);
+  --accent: #ffd60a; /* アイコンと選択中の塗り。小さい文字には使わない */
+  --on-accent: #000;
+  --danger: #ff6961;
+  --scrim-outside: rgb(0 0 0 / 0.55); /* 撮影枠の外 */
+  --guide-line: rgb(255 255 255 / 0.7);
+  --guide-shadow: rgb(0 0 0 / 0.5);
+
+  /* 余白（4px 基準） */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  /* 角丸 */
+  --radius-pill: 999px;
+  --radius-card: 24px;
+  --radius-inner: 16px;
+
+  /* 大きさ */
+  --tap-min: 44px;
+  --shutter-size: 72px;
+  --icon-size: 24px;
+
+  /* 重なり順 */
+  --z-video: 0;
+  --z-onion: 10;
+  --z-guide: 20;
+  --z-scrim: 30;
+  --z-controls: 100;
+  --z-sheet: 200;
+  --z-toast: 300;
+  --z-splash: 400;
+
+  /* セーフエリア */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+
+  /* 動き */
+  --ease-glass: cubic-bezier(0.32, 0.72, 0, 1);
+  --duration-fast: 160ms;
+  --duration: 280ms;
+
+  --font: -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif;
+}
