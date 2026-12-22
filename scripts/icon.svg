@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <!-- アプリのアイコン原稿（自作）。紺地に金の線画ウインク。PNG は node scripts/make-icons.mjs で書き出す -->
+  <defs>
+    <radialGradient id="bg" gradientUnits="userSpaceOnUse" cx="256" cy="180" r="410">
+      <stop offset="0" stop-color="#26304f"/>
+      <stop offset="1" stop-color="#0d1020"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <rect x="252" y="72" width="8" height="368" rx="4" fill="#d9b878" opacity="0.55"/>
+  <g fill="none" stroke="#e6c88c" stroke-width="20" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M96 222 Q152 166 208 222 Q152 278 96 222Z"/>
+    <path d="M304 214 Q360 262 416 214"/>
+    <path d="M330 244 L321 268 M360 252 L360 280 M390 244 L399 268"/>
+    <path d="M92 170 Q150 134 212 164"/>
+    <path d="M300 148 Q362 110 420 160"/>
+    <path d="M180 352 Q262 408 350 336"/>
+  </g>
+  <circle cx="152" cy="222" r="19" fill="#e6c88c"/>
+</svg>
