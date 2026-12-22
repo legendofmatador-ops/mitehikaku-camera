@@ -5,6 +5,7 @@ import type {
   CameraErrorKind,
   CameraProvider,
   CameraResult,
+  Facing,
 } from '../types/app';
 
 const INSECURE_ERROR = 'InsecureContextError';
@@ -46,6 +47,12 @@ function errorKind(error: unknown): CameraErrorKind {
 
 function stopTracks(stream: MediaStream): void {
   for (const track of stream.getTracks()) track.stop();
+}
+
+/** ideal 指定は別のカメラが選ばれることがある。端末が向きを返せば、そちらに合わせる */
+function actualFacing(stream: MediaStream, requested: Facing): Facing {
+  const actual = stream.getVideoTracks?.()[0]?.getSettings?.().facingMode;
+  return actual === 'user' || actual === 'environment' ? actual : requested;
 }
 
 function createVideo(stream: MediaStream): HTMLVideoElement {
@@ -90,7 +97,10 @@ export function createCameraController(provider: CameraProvider): CameraControll
 
       const video = createVideo(stream);
       current = { stream, video };
-      return { ok: true, session: { video, facing, play: () => video.play() } };
+      return {
+        ok: true,
+        session: { video, facing: actualFacing(stream, facing), play: () => video.play() },
+      };
     },
 
     close() {

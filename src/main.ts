@@ -14,28 +14,61 @@ import { mountUi } from './ui';
 /** 保存の読み込みが返らないときに、起動を止めないための上限 */
 const RESTORE_TIMEOUT_MS = 2000;
 
+/** 保存の失敗など、画面側に伝える手段がないものを上部に出す。タップで消える */
+function showNotice(message: string): void {
+  const notice = document.createElement('button');
+  notice.type = 'button';
+  notice.setAttribute('role', 'alert');
+  notice.textContent = message;
+  notice.style.cssText =
+    'position:fixed;z-index:400;left:16px;right:16px;top:calc(env(safe-area-inset-top,0px) + 64px);' +
+    'padding:12px 16px;border:0;border-radius:16px;background:#1c1c1e;color:#fff;font:14px/1.5 sans-serif';
+  notice.addEventListener('click', () => notice.remove());
+  document.querySelector('[data-notice]')?.remove();
+  notice.dataset.notice = '';
+  document.body.append(notice);
+}
+
 /** 直近のセッションを戻してから、以後の変化を保存する。順番を逆にすると保存が消える */
 async function restoreAndPersist(store: AppStore): Promise<void> {
   const saved = await Promise.race([
     sessionRepository.load(),
-    new Promise<null>((resolve) => setTimeout(resolve, RESTORE_TIMEOUT_MS, null)),
+    new Promise<never>((_, reject) => {
+      setTimeout(reject, RESTORE_TIMEOUT_MS, new Error('読み込みが時間切れです'));
+    }),
   ]).catch((error: unknown) => {
     console.warn('前回の写真を読み込めませんでした', error);
+    showNotice('前回の写真を読み込めませんでした。');
     return null;
   });
 
-  let persisted: Session = store.getState().session;
+  let latest: Session = store.getState().session;
   if (saved) {
     store.dispatch({ type: 'session/restored', session: saved });
-    persisted = store.getState().session;
+    latest = store.getState().session;
   }
 
+  // 1回だけやり直し、それでも失敗したら知らせる。新しい状態が来ていたら古い方は書かない
+  const persist = async (session: Session): Promise<void> => {
+    for (let attempt = 1; session === latest; attempt += 1) {
+      try {
+        await sessionRepository.save(session);
+        return;
+      } catch (error) {
+        console.warn('写真を端末内に保存できませんでした', error);
+        if (attempt < 2) continue;
+        if (session === latest) {
+          showNotice('写真を端末内に自動保存できませんでした。アプリを閉じる前に比較画像を保存してください。');
+        }
+        return;
+      }
+    }
+  };
+
   store.subscribe(({ session }) => {
-    if (session === persisted) return;
-    persisted = session;
-    sessionRepository.save(session).catch((error: unknown) => {
-      console.warn('写真を端末内に保存できませんでした', error);
-    });
+    if (session === latest) return;
+    latest = session;
+    void persist(session);
   });
 }
 

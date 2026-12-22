@@ -66,37 +66,46 @@ function fileName(now: Date): string {
   return `beforeafter_${date}-${time}.jpg`;
 }
 
-export const composeService: ComposeService = {
-  async compose(before, after, options) {
-    // プレビューと同じ coverCrop で切り抜く
-    const cropOf = (photo: Photo) =>
-      geometry.coverCrop(
-        { width: photo.width, height: photo.height },
-        ASPECT,
-        photo.framing,
-      );
-    const beforeCrop = cropOf(before);
-    const afterCrop = cropOf(after);
-    const panel = geometry.panelSize(beforeCrop, afterCrop, ASPECT, MAX_LONG_EDGE);
-    const layout = geometry.compositeLayout(panel, options.showDivider);
-    // 反転はパネルごとに flipX XOR mirrorOutput。ラベルは反転しない
-    const flipOf = (photo: Photo) => photo.framing.flipX !== options.mirrorOutput;
-
-    const blob = await withImage(before.blob, (beforeImage) =>
-      withImage(after.blob, (afterImage) =>
-        drawToJpeg(layout.canvas, (context) => {
-          drawPanel(context, beforeImage, beforeCrop, layout.before, flipOf(before));
-          drawPanel(context, afterImage, afterCrop, layout.after, flipOf(after));
-          if (layout.divider) {
-            const { x, y, width, height } = layout.divider;
-            context.fillStyle = DIVIDER_COLOR;
-            context.fillRect(x, y, width, height);
-          }
-          drawLabel(context, layout.before, labelText('Before', before.takenOn, options));
-          drawLabel(context, layout.after, labelText('After', after.takenOn, options));
-        }),
-      ),
+async function render(before: Photo, after: Photo, options: ExportOptions): Promise<File> {
+  // プレビューと同じ coverCrop で切り抜く
+  const cropOf = (photo: Photo) =>
+    geometry.coverCrop(
+      { width: photo.width, height: photo.height },
+      ASPECT,
+      photo.framing,
     );
-    return new File([blob], fileName(new Date()), { type: 'image/jpeg' });
+  const beforeCrop = cropOf(before);
+  const afterCrop = cropOf(after);
+  const panel = geometry.panelSize(beforeCrop, afterCrop, ASPECT, MAX_LONG_EDGE);
+  const layout = geometry.compositeLayout(panel, options.showDivider);
+  // 反転はパネルごとに flipX XOR mirrorOutput。ラベルは反転しない
+  const flipOf = (photo: Photo) => photo.framing.flipX !== options.mirrorOutput;
+
+  const blob = await withImage(before.blob, (beforeImage) =>
+    withImage(after.blob, (afterImage) =>
+      drawToJpeg(layout.canvas, (context) => {
+        drawPanel(context, beforeImage, beforeCrop, layout.before, flipOf(before));
+        drawPanel(context, afterImage, afterCrop, layout.after, flipOf(after));
+        if (layout.divider) {
+          const { x, y, width, height } = layout.divider;
+          context.fillStyle = DIVIDER_COLOR;
+          context.fillRect(x, y, width, height);
+        }
+        drawLabel(context, layout.before, labelText('Before', before.takenOn, options));
+        drawLabel(context, layout.after, labelText('After', after.takenOn, options));
+      }),
+    ),
+  );
+  return new File([blob], fileName(new Date()), { type: 'image/jpeg' });
+}
+
+// 大きい canvas が同時に複数できると iOS のメモリが足りなくなるので、順番に作る
+let queue: Promise<unknown> = Promise.resolve();
+
+export const composeService: ComposeService = {
+  compose(before, after, options) {
+    const result = queue.then(() => render(before, after, options));
+    queue = result.catch(() => undefined);
+    return result;
   },
 };

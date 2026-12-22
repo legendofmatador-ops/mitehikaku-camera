@@ -54,8 +54,8 @@
 
 - [x] D1 マージ：claude → codex → antigravity（Claude Code）
 - [x] D2 `main.ts` の結線、`?mock=1` の分岐、復元と保存
-- [ ] D3 core のテストを 5.3 の値と遷移表につなぐ（Codex）
-- [ ] D4 core のコードレビュー（Codex。指摘のみで、直すのは Claude Code）
+- [x] D3 core のテストを 5.3 の値と遷移表につなぐ（Codex）
+- [x] D4 core のコードレビュー（Codex。指摘のみで、直すのは Claude Code）
 - [x] D5 PC で `?mock=1` の通し確認、`?mock=1&mockError=denied`
 - [ ] D6（任意）オフライン起動用の Service Worker
 
