@@ -13,12 +13,16 @@ export const GUIDE_OPTIONS: ReadonlyArray<{ mode: GuideMode; label: string }> = 
 
 export const GRID_DIVISION_OPTIONS: readonly GridDivisions[] = [3, 6, 9, 12];
 
+export function formatGridDimensions(divisions: GridDivisions): string {
+  return `${divisions}×${(divisions * 4) / 3}`;
+}
+
 export function guideShortLabel(mode: GuideMode, divisions: GridDivisions): string {
   switch (mode) {
     case 'none':
       return 'ガイドなし';
     case 'grid':
-      return `${divisions}×${divisions}`;
+      return formatGridDimensions(divisions);
     case 'cross':
       return '十字';
     case 'face':
@@ -60,33 +64,37 @@ export function renderGuideSvg(
       return;
 
     case 'grid': {
-      const n = divisions;
-      for (let i = 1; i < n; i++) {
-        // 3等分の位置（i/n = 1/3, 2/3）は幅 1.5px・不透明度 0.8、それ以外は 1px・0.45
-        const isThird = i * 3 === n || i * 3 === 2 * n;
-        const strokeWidth = isThird ? 1.5 : 1;
-        const strokeOpacity = isThird ? 0.8 : 0.45;
-        const x = (300 * i) / n;
-        const y = (400 * i) / n;
+      // 正方形マス：横 n（3・6・9・12）、縦 4n/3（4・8・12・16）
+      const cols = divisions;
+      const rows = (divisions * 4) / 3;
+      const cell = 300 / cols;
 
+      for (let i = 1; i < cols; i++) {
+        const x = cell * i;
         svg.appendChild(
           el('line', {
+            class: 'guide-grid-line',
             x1: x,
             y1: 0,
             x2: x,
             y2: 400,
-            'stroke-width': strokeWidth,
-            'stroke-opacity': strokeOpacity,
+            'stroke-width': 1,
+            'stroke-opacity': 0.6,
           }),
         );
+      }
+
+      for (let j = 1; j < rows; j++) {
+        const y = cell * j;
         svg.appendChild(
           el('line', {
+            class: 'guide-grid-line',
             x1: 0,
             y1: y,
             x2: 300,
             y2: y,
-            'stroke-width': strokeWidth,
-            'stroke-opacity': strokeOpacity,
+            'stroke-width': 1,
+            'stroke-opacity': 0.6,
           }),
         );
       }

@@ -1,5 +1,9 @@
 import type { GridDivisions, GuideMode, ViewSettings } from '../types/app';
-import { GRID_DIVISION_OPTIONS, GUIDE_OPTIONS } from './guides';
+import {
+  formatGridDimensions,
+  GRID_DIVISION_OPTIONS,
+  GUIDE_OPTIONS,
+} from './guides';
 import { createIcon } from './icons';
 
 export interface GuideSheetCallbacks {
@@ -85,7 +89,7 @@ export function openGuideSheet(
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'sheet-option-btn';
-    btn.textContent = `${div}×${div}`;
+    btn.textContent = formatGridDimensions(div);
     btn.addEventListener('click', () => {
       callbacks.onSelectDivisions(div);
     });
