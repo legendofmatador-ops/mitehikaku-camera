@@ -7,7 +7,10 @@ const before: Photo = {
   id: 'before', blob: new Blob(), width: 750, height: 1000, origin: 'sample',
   facing: null, takenOn: null, framing: { scale: 1, offsetX: 0, offsetY: 0, flipX: false },
 };
-const after = { ...before, id: 'after' };
+const after: Photo = {
+  ...before, id: 'after', origin: 'library', blob: new Blob(['after']),
+  width: 1920, height: 1440, takenOn: '2026-02-01', framing: { ...before.framing },
+};
 const sessions = {
   'before-capture': { screen: 'before-capture' },
   'before-review': { screen: 'before-review', before },
@@ -22,6 +25,8 @@ const actions = {
   'before/confirmed': { type: 'before/confirmed' },
   'before/discarded': { type: 'before/discarded' },
   'after/acquired': { type: 'after/acquired', photo: after },
+  'after/framed': { type: 'after/framed', framing: { ...after.framing, scale: 3, offsetX: -0.5, offsetY: 0.25 } },
+  'after/dated': { type: 'after/dated', takenOn: '2026-03-01' },
   'after/discarded': { type: 'after/discarded' },
   'session/reset': { type: 'session/reset' },
   'session/restored': { type: 'session/restored', session: sessions.compare },
@@ -37,7 +42,9 @@ screens.forEach((screen, index) => {
         settings: { ...initialState.settings, overlayOpacity: 0.8 },
         exportOptions: { ...initialState.exportOptions, mirrorOutput: true },
       };
+      const original = structuredClone(state.session);
       const next = reducer(state, action);
+      expect(state.session).toEqual(original);
       const target = transitions[action.type][index];
       if (target === undefined) throw new Error("遷移表に画面がありません");
       if (target === null) {
@@ -47,8 +54,24 @@ screens.forEach((screen, index) => {
       let session: Session = target === 'restored' ? sessions.compare : sessions[target];
       switch (action.type) {
         case 'before/acquired': session = { screen: 'before-review', before: action.photo }; break;
-        case 'before/framed': session = { screen: 'before-review', before: { ...before, framing: action.framing } }; break;
-        case 'before/dated': session = { screen: 'before-review', before: { ...before, takenOn: action.takenOn } }; break;
+        case 'before/framed':
+        case 'before/dated': {
+          const patch = action.type === 'before/framed' ? { framing: action.framing } : { takenOn: action.takenOn };
+          const updated = { ...before, ...patch };
+          session = target === 'compare' ? { screen: 'compare', before: updated, after }
+            : { screen: 'before-review', before: updated };
+          break;
+        }
+        case 'after/framed':
+        case 'after/dated': {
+          const patch = action.type === 'after/framed' ? { framing: action.framing } : { takenOn: action.takenOn };
+          session = { screen: 'compare', before, after: { ...after, ...patch } };
+          break;
+        }
+      }
+      if (next.session.screen === 'compare') {
+        expect(next.session.before.blob).toBe(before.blob);
+        expect(next.session.after.blob).toBe(after.blob);
       }
       expect(next).toEqual({
         session,
