@@ -159,6 +159,7 @@ function createInitialState(): AppState {
       showLabels: true,
       showDate: true,
       showDivider: true,
+      gridLines: 0,
       mirrorOutput: false,
     },
   };
@@ -710,6 +711,31 @@ const fakeComposeService: ComposeService = {
         layout.divider.width,
         layout.divider.height,
       );
+    }
+
+    if (options.gridLines > 0) {
+      const cols = options.gridLines;
+      const rows = (cols * 4) / 3;
+      const lineWidth = Math.max(1, Math.round(panel.width / 390));
+      ctx.strokeStyle = 'rgb(255 255 255 / 0.6)';
+      ctx.lineWidth = lineWidth;
+      for (const rect of [layout.before, layout.after]) {
+        const cell = rect.width / cols;
+        for (let i = 1; i < cols; i++) {
+          const x = rect.x + cell * i;
+          ctx.beginPath();
+          ctx.moveTo(x, rect.y);
+          ctx.lineTo(x, rect.y + rect.height);
+          ctx.stroke();
+        }
+        for (let j = 1; j < rows; j++) {
+          const y = rect.y + cell * j;
+          ctx.beginPath();
+          ctx.moveTo(rect.x, y);
+          ctx.lineTo(rect.x + rect.width, y);
+          ctx.stroke();
+        }
+      }
     }
 
     drawPanelLabel(ctx, layout.before, 'Before', before.takenOn, options);

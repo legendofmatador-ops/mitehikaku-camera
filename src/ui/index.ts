@@ -14,7 +14,11 @@ import type {
   Photo,
   Size,
 } from '../types/app';
-import { guideShortLabel, renderGuideSvg } from './guides';
+import {
+  formatGridDimensions,
+  guideShortLabel,
+  renderGuideSvg,
+} from './guides';
 import { createIcon } from './icons';
 import {
   openConfirmSheet,
@@ -78,6 +82,17 @@ function isCaptureScreen(screen: AppState['session']['screen']): boolean {
   return screen === 'before-capture' || screen === 'after-capture';
 }
 
+const GRID_LINE_CYCLE: readonly (GridDivisions | 0)[] = [0, 3, 6, 9, 12];
+
+function nextGridLines(current: GridDivisions | 0): GridDivisions | 0 {
+  const idx = GRID_LINE_CYCLE.indexOf(current);
+  return GRID_LINE_CYCLE[(idx + 1) % GRID_LINE_CYCLE.length] ?? 0;
+}
+
+function formatGridLines(value: GridDivisions | 0): string {
+  return value === 0 ? 'OFF' : formatGridDimensions(value);
+}
+
 function makeCompositeKey(
   before: Photo,
   after: Photo,
@@ -99,6 +114,7 @@ function makeCompositeKey(
     options.showLabels ? '1' : '0',
     options.showDate ? '1' : '0',
     options.showDivider ? '1' : '0',
+    String(options.gridLines),
     options.mirrorOutput ? '1' : '0',
   ].join('|');
 }
@@ -647,20 +663,27 @@ export const mountUi: MountUi = (root, services) => {
   const compareOptionsRow = document.createElement('div');
   compareOptionsRow.className = 'compare-options-row';
 
-  type ExportToggleKey = keyof ExportOptions;
-  const EXPORT_TOGGLES: ReadonlyArray<{ key: ExportToggleKey; label: string }> = [
+  type BooleanExportKey =
+    | 'showLabels'
+    | 'showDate'
+    | 'showDivider'
+    | 'mirrorOutput';
+
+  type ExportChipKey = keyof ExportOptions;
+  const EXPORT_CHIPS: ReadonlyArray<{ key: ExportChipKey; label: string }> = [
     { key: 'showLabels', label: 'ラベル' },
     { key: 'showDate', label: '撮影日' },
-    { key: 'showDivider', label: '境界線' },
+    { key: 'showDivider', label: '白枠' },
+    { key: 'gridLines', label: 'グリッド' },
     { key: 'mirrorOutput', label: '左右反転' },
   ];
 
   const exportOptionButtons = new Map<
-    ExportToggleKey,
+    ExportChipKey,
     { btn: HTMLButtonElement; stateEl: HTMLSpanElement }
   >();
 
-  for (const item of EXPORT_TOGGLES) {
+  for (const item of EXPORT_CHIPS) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'option-chip';
@@ -670,11 +693,19 @@ export const mountUi: MountUi = (root, services) => {
     stateEl.className = 'chip-state';
     btn.append(titleEl, stateEl);
     btn.addEventListener('click', () => {
-      const current = services.store.getState().exportOptions[item.key];
-      services.store.dispatch({
-        type: 'export/changed',
-        patch: { [item.key]: !current },
-      });
+      const opts = services.store.getState().exportOptions;
+      if (item.key === 'gridLines') {
+        services.store.dispatch({
+          type: 'export/changed',
+          patch: { gridLines: nextGridLines(opts.gridLines) },
+        });
+      } else {
+        const key: BooleanExportKey = item.key;
+        services.store.dispatch({
+          type: 'export/changed',
+          patch: { [key]: !opts[key] },
+        });
+      }
     });
     exportOptionButtons.set(item.key, { btn, stateEl });
     compareOptionsRow.appendChild(btn);
@@ -1587,16 +1618,26 @@ export const mountUi: MountUi = (root, services) => {
         exportOptions.showLabels ? '1' : '0',
         exportOptions.showDate ? '1' : '0',
         exportOptions.showDivider ? '1' : '0',
+        String(exportOptions.gridLines),
         exportOptions.mirrorOutput ? '1' : '0',
-      ].join('');
+      ].join('|');
       if (screenChanged || exportKey !== lastExportOptionsKey) {
         lastExportOptionsKey = exportKey;
-        for (const item of EXPORT_TOGGLES) {
+        for (const item of EXPORT_CHIPS) {
           const entry = exportOptionButtons.get(item.key);
           if (!entry) continue;
-          const on = exportOptions[item.key];
-          entry.btn.setAttribute('aria-pressed', String(on));
-          entry.stateEl.textContent = on ? 'ON' : 'OFF';
+          if (item.key === 'gridLines') {
+            const on = exportOptions.gridLines !== 0;
+            entry.btn.setAttribute('aria-pressed', String(on));
+            entry.stateEl.textContent = formatGridLines(
+              exportOptions.gridLines,
+            );
+          } else {
+            const key: BooleanExportKey = item.key;
+            const on = exportOptions[key];
+            entry.btn.setAttribute('aria-pressed', String(on));
+            entry.stateEl.textContent = on ? 'ON' : 'OFF';
+          }
         }
       }
       void rebuildComposite(session.before, session.after, exportOptions);

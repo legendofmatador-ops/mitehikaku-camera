@@ -139,6 +139,10 @@ body {
   vector-effect: non-scaling-stroke;
 }
 
+.guide-svg .guide-grid-line {
+  stroke: #fff;
+}
+
 /* 枠外スクリム＋枠線（白背景でも見える二重コントラスト） */
 .frame-scrim {
   position: absolute;
@@ -661,13 +665,14 @@ button:disabled {
 
 .compare-options-row {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: var(--space-1);
 }
 
 .option-chip {
+  min-width: var(--tap-min);
   min-height: var(--tap-min);
-  padding: var(--space-1);
+  padding: var(--space-1) 2px;
   border-radius: var(--radius-inner);
   background: rgb(255 255 255 / 0.1);
   color: var(--text-primary);
@@ -675,6 +680,7 @@ button:disabled {
   gap: 2px;
   font-size: 11px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .option-chip[aria-pressed="true"] {
