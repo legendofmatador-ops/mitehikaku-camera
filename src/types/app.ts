@@ -3,7 +3,7 @@
 
 export type Facing = 'user' | 'environment';
 export type GuideMode = 'none' | 'grid' | 'cross' | 'face' | 'portrait' | 'fullbody';
-/** グリッドの分割数（n×n） */
+/** グリッドの横のマス数。マスは正方形で、3:4 の枠では縦が 4n/3 になる */
 export type GridDivisions = 3 | 6 | 9 | 12;
 export type PhotoOrigin = 'camera' | 'library' | 'sample';
 
@@ -61,8 +61,9 @@ export interface ViewSettings {
 export interface ExportOptions {
   showLabels: boolean;
   showDate: boolean;
+  /** 白い外枠と中央の区切り */
   showDivider: boolean;
-  /** 書き出し画像に描くグリッドの分割数。0 = 描かない */
+  /** 書き出し画像に描くグリッドの横のマス数。0 = 描かない */
   gridLines: GridDivisions | 0;
   /** true = Before / After の両方を左右反転して書き出す */
   mirrorOutput: boolean;

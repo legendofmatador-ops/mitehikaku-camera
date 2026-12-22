@@ -15,7 +15,7 @@ export const initialState: AppState = {
     showLabels: true,
     showDate: true,
     showDivider: true,
-    gridLines: 0,
+    gridLines: 6,
     mirrorOutput: false,
   },
 };

@@ -3,7 +3,7 @@ import type { ComposeService, ExportOptions, Photo, Rect } from '../types/app';
 import { geometry } from './geometry';
 import { ASPECT, MAX_LONG_EDGE, drawToJpeg, withImage } from './image';
 
-const DIVIDER_COLOR = '#fff';
+const FRAME_COLOR = '#fff';
 
 function drawPanel(
   context: CanvasRenderingContext2D,
@@ -29,51 +29,56 @@ function drawPanel(
   context.restore();
 }
 
-function labelText(name: string, takenOn: string | null, options: ExportOptions): string {
+/** 上の中央に、半透明の帯で大きく「Before / After」。撮影日はその下に小さく添える */
+function drawLabel(
+  context: CanvasRenderingContext2D,
+  panel: Rect,
+  name: string,
+  takenOn: string | null,
+  options: ExportOptions,
+): void {
+  const title = options.showLabels ? name : '';
   const date = options.showDate && takenOn ? takenOn.replaceAll('-', '.') : '';
-  return [options.showLabels ? name : '', date].filter(Boolean).join('  ');
-}
+  if (!title && !date) return;
 
-/** パネルの左下に、角丸の背景つきで描く */
-function drawLabel(context: CanvasRenderingContext2D, panel: Rect, text: string): void {
-  if (!text) return;
-  const margin = Math.round(panel.width * 0.03);
-  const fontSize = Math.round(panel.width * 0.045);
-  const padX = Math.round(fontSize * 0.5);
-  const padY = Math.round(fontSize * 0.35);
+  const width = Math.round(panel.width * 0.76);
+  const height = Math.round(panel.width * 0.23);
+  const x = panel.x + Math.round((panel.width - width) / 2);
+  const y = panel.y + Math.round(panel.width * 0.03);
+  context.fillStyle = 'rgb(0 0 0 / 0.4)';
+  context.fillRect(x, y, width, height);
 
-  context.font = `bold ${fontSize}px -apple-system, sans-serif`;
-  const width = Math.ceil(context.measureText(text).width) + padX * 2;
-  const height = fontSize + padY * 2;
-  const x = panel.x + margin;
-  const y = panel.y + panel.height - margin - height;
-
-  context.fillStyle = 'rgb(0 0 0 / 0.6)';
-  context.beginPath();
-  context.roundRect(x, y, width, height, padY);
-  context.fill();
-
+  const center = x + width / 2;
+  const both = Boolean(title && date);
   context.fillStyle = '#fff';
+  context.textAlign = 'center';
   context.textBaseline = 'middle';
-  context.fillText(text, x + padX, y + height / 2);
+  if (title) {
+    context.font = `500 ${Math.round(panel.width * 0.09)}px -apple-system, sans-serif`;
+    context.fillText(title, center, y + height * (both ? 0.39 : 0.5));
+  }
+  if (date) {
+    context.font = `500 ${Math.round(panel.width * 0.045)}px -apple-system, sans-serif`;
+    context.fillText(date, center, y + height * (both ? 0.78 : 0.5));
+  }
 }
 
-/** 撮影画面のガイドと同じ見え方で、n×n の線を描く */
-function drawGrid(context: CanvasRenderingContext2D, panel: Rect, divisions: number): void {
-  if (!divisions) return;
-  const base = Math.max(1, Math.round(panel.width / 390));
+/** 正方形のマスを描く。columns は横のマス数 */
+function drawGrid(context: CanvasRenderingContext2D, panel: Rect, columns: number): void {
+  if (!columns) return;
+  const line = Math.max(1, Math.round(panel.width / 390));
+  const cell = panel.width / columns;
+  const rows = Math.round(panel.height / cell);
   context.save();
   // 白い背景でも線が消えないように影をつける
-  context.shadowColor = 'rgb(0 0 0 / 0.5)';
-  context.shadowBlur = base;
-  for (let i = 1; i < divisions; i += 1) {
-    const isThird = (i * 3) % divisions === 0;
-    const line = isThird ? Math.round(base * 1.5) : base;
-    context.fillStyle = `rgb(255 255 255 / ${isThird ? 0.8 : 0.45})`;
-    const x = panel.x + Math.round((panel.width * i) / divisions - line / 2);
-    const y = panel.y + Math.round((panel.height * i) / divisions - line / 2);
-    context.fillRect(x, panel.y, line, panel.height);
-    context.fillRect(panel.x, y, panel.width, line);
+  context.shadowColor = 'rgb(0 0 0 / 0.35)';
+  context.shadowBlur = line;
+  context.fillStyle = 'rgb(255 255 255 / 0.6)';
+  for (let i = 1; i < columns; i += 1) {
+    context.fillRect(panel.x + Math.round(cell * i - line / 2), panel.y, line, panel.height);
+  }
+  for (let j = 1; j < rows; j += 1) {
+    context.fillRect(panel.x, panel.y + Math.round(cell * j - line / 2), panel.width, line);
   }
   context.restore();
 }
@@ -104,17 +109,17 @@ async function render(before: Photo, after: Photo, options: ExportOptions): Prom
   const blob = await withImage(before.blob, (beforeImage) =>
     withImage(after.blob, (afterImage) =>
       drawToJpeg(layout.canvas, (context) => {
+        // 白枠は下地を白く塗って、その上に2枚を置く
+        if (layout.divider) {
+          context.fillStyle = FRAME_COLOR;
+          context.fillRect(0, 0, layout.canvas.width, layout.canvas.height);
+        }
         drawPanel(context, beforeImage, beforeCrop, layout.before, flipOf(before));
         drawPanel(context, afterImage, afterCrop, layout.after, flipOf(after));
-        if (layout.divider) {
-          const { x, y, width, height } = layout.divider;
-          context.fillStyle = DIVIDER_COLOR;
-          context.fillRect(x, y, width, height);
-        }
         drawGrid(context, layout.before, options.gridLines);
         drawGrid(context, layout.after, options.gridLines);
-        drawLabel(context, layout.before, labelText('Before', before.takenOn, options));
-        drawLabel(context, layout.after, labelText('After', after.takenOn, options));
+        drawLabel(context, layout.before, 'Before', before.takenOn, options);
+        drawLabel(context, layout.after, 'After', after.takenOn, options);
       }),
     ),
   );
