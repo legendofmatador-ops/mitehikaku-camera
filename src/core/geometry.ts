@@ -63,13 +63,16 @@ export const geometry: GeometryApi = {
   },
 
   coverCrop(source, aspect, framing) {
+    // reframe が作った小数の offset は、整数になるはずの位置が 647.9999999 になることがある
+    const position = (range: number, offset: number) =>
+      Math.floor((range * (clamp(offset, -1, 1) + 1)) / 2 + 1e-6);
     const k0 = Math.floor(Math.min(source.width / aspect.w, source.height / aspect.h));
     const k = Math.max(1, Math.floor(k0 / Math.max(1, framing.scale)));
     const width = aspect.w * k;
     const height = aspect.h * k;
     return {
-      x: Math.floor(((source.width - width) * (clamp(framing.offsetX, -1, 1) + 1)) / 2),
-      y: Math.floor(((source.height - height) * (clamp(framing.offsetY, -1, 1) + 1)) / 2),
+      x: position(source.width - width, framing.offsetX),
+      y: position(source.height - height, framing.offsetY),
       width,
       height,
     };

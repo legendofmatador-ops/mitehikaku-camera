@@ -147,8 +147,8 @@ coverCrop(source, aspect, framing)
   k0 = floor(min(source.width / aw, source.height / ah))
   k  = max(1, floor(k0 / max(1, framing.scale)))
   width = aw * k,  height = ah * k
-  x = floor((source.width  - width)  * (clamp(offsetX, -1, 1) + 1) / 2)
-  y = floor((source.height - height) * (clamp(offsetY, -1, 1) + 1) / 2)
+  x = floor((source.width  - width)  * (clamp(offsetX, -1, 1) + 1) / 2 + 1e-6)
+  y = floor((source.height - height) * (clamp(offsetY, -1, 1) + 1) / 2 + 1e-6)
 
 frameSize(available, aspect, dpr)          // CSS px
   u = floor(min(available.width / aw, available.height / ah) * dpr) / dpr
