@@ -22,15 +22,16 @@ test('placement は SPEC 5.3 の許容差内', () => {
   }
 });
 
-for (const [before, after, panel, withLine, gap, withoutLine] of panels) {
+for (const [before, after, panel, withBorder, borderWidth, withoutBorder] of panels) {
   test(`panelSize / compositeLayout 幅 ${panel.width}`, () => {
     expect(geometry.panelSize(before, after, aspect, maxLongEdge)).toEqual(panel);
     for (const show of [true, false]) {
+      const b = show ? borderWidth : 0;
       expect(geometry.compositeLayout(panel, show)).toEqual({
-        canvas: show ? withLine : withoutLine,
-        before: { x: 0, y: 0, ...panel },
-        after: { x: panel.width + (show ? gap : 0), y: 0, ...panel },
-        divider: show ? { x: panel.width, y: 0, width: gap, height: panel.height } : null,
+        canvas: show ? withBorder : withoutBorder,
+        before: { x: b, y: b, ...panel },
+        after: { x: panel.width + 2 * b, y: b, ...panel },
+        divider: show ? { x: panel.width + b, y: b, width: b, height: panel.height } : null,
       });
     }
   });

@@ -25,9 +25,9 @@ export const placement = {
 };
 
 export const maxLongEdge = 2048;
-// Before, After, panel, 境界線ありの canvas, 線幅, 境界線なしの canvas
+// Before, After, panel, 白枠ありの canvas, 枠の太さ b, 白枠なしの canvas
 export const panels = [
-  [rect(0,0,1080,1440), rect(0,0,1440,1920), size(1080,1440), size(2164,1440), 4, size(2160,1440)],
-  [rect(0,0,2268,3024), rect(0,0,2268,3024), size(1536,2048), size(3078,2048), 6, size(3072,2048)],
-  [rect(0,0,750,1000), rect(0,0,1440,1920), size(750,1000), size(1503,1000), 3, size(1500,1000)],
+  [rect(0,0,1080,1440), rect(0,0,1440,1920), size(1080,1440), size(2250,1500), 30, size(2160,1440)],
+  [rect(0,0,2268,3024), rect(0,0,2268,3024), size(1536,2048), size(3201,2134), 43, size(3072,2048)],
+  [rect(0,0,750,1000), rect(0,0,1440,1920), size(750,1000), size(1563,1042), 21, size(1500,1000)],
 ] as const;
